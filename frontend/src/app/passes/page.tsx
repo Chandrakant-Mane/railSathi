@@ -1,0 +1,205 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { APP_ROUTES } from '@/constant/appConstants';
+import { BottomTabBar } from '@/components/nav/BottomTabBar';
+import { EditPassSheet } from '@/components/sheets/EditPassSheet';
+import type { TravelPass } from '@/schemas/railSchemas';
+import { useRailStore } from '@/services/hooks/useRailStore';
+
+export default function PassesProfilePage() {
+  const { profile, passes, upsertPass, deletePass } = useRailStore();
+  const [editingPass, setEditingPass] = useState<TravelPass | null>(null);
+  const [qrModalPass, setQrModalPass] = useState<TravelPass | null>(null);
+
+  return (
+    <>
+      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+        <h1 className="font-headline text-headline-md text-light-on-surface">
+          Passes &amp; Profile
+        </h1>
+        {profile?.irctcLinked && (
+          <span
+            role="status"
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
+          >
+            <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+              verified
+            </span>
+            <span>IRCTC Linked</span>
+          </span>
+        )}
+      </header>
+
+      <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-xl">
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex items-center justify-between gap-gutter-md">
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <div className="w-12 h-12 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 font-headline text-title-md">
+              {profile?.initials ?? 'RS'}
+            </div>
+            <div className="flex flex-col gap-gutter-xs min-w-0">
+              <h2 className="font-title text-title-md text-light-on-surface">
+                {profile?.fullName ?? 'Traveler'}
+              </h2>
+              <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                {profile ? `${profile.maskedPhone} • ${profile.walletStatus}` : 'Loading profile…'}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-gutter-md">
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-headline-md text-light-on-surface">
+              Active Rail Passes
+            </h2>
+            <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
+              {passes.length} {passes.length === 1 ? 'Pass' : 'Passes'}
+            </span>
+          </div>
+
+          {passes.map((pass) => {
+            const statusStyle =
+              pass.statusTone === 'success'
+                ? 'bg-light-emerald-container text-light-on-emerald-container'
+                : pass.statusTone === 'error'
+                  ? 'bg-light-error-container text-light-on-error-container'
+                  : 'bg-light-amber-container text-light-on-amber-container';
+
+            return (
+              <article
+                key={pass.passId}
+                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
+              >
+                <header className="flex items-start justify-between gap-gutter-sm">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPass(pass)}
+                      className="text-left font-title text-title-md text-light-on-surface hover:text-light-primary transition-colors"
+                    >
+                      {pass.title}
+                    </button>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {pass.routeLabel}
+                    </p>
+                  </div>
+                  <span
+                    role="status"
+                    className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${statusStyle}`}
+                  >
+                    {pass.statusLabel}
+                  </span>
+                </header>
+
+                <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      {pass.passCodeLabel}
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                      {pass.passCodeValue}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      {pass.secondaryLabel}
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                      {pass.secondaryValue}
+                    </span>
+                  </div>
+                </div>
+
+                <footer className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant gap-gutter-sm">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPass(pass)}
+                    className="font-body text-body-sm text-light-on-surface-variant hover:text-light-primary text-left"
+                  >
+                    {pass.footerHint} • Edit
+                  </button>
+
+                  {pass.actionType === 'QR' ? (
+                    <button
+                      type="button"
+                      onClick={() => setQrModalPass(pass)}
+                      className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-md hover:opacity-90 shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                        qr_code_2
+                      </span>
+                      <span>View QR</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href={
+                        pass.linkedTripId
+                          ? APP_ROUTES.TRACK_DETAIL(pass.linkedTripId)
+                          : APP_ROUTES.TRACK
+                      }
+                      className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline shrink-0"
+                    >
+                      <span>Live Status →</span>
+                    </Link>
+                  )}
+                </footer>
+              </article>
+            );
+          })}
+        </section>
+
+        <section>
+          <Link
+            href={APP_ROUTES.SCAN}
+            className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              add
+            </span>
+            <span>Add Rail Pass or Ticket</span>
+          </Link>
+        </section>
+      </main>
+
+      {editingPass && (
+        <EditPassSheet
+          pass={editingPass}
+          onClose={() => setEditingPass(null)}
+          onSave={upsertPass}
+          onDelete={deletePass}
+        />
+      )}
+
+      {qrModalPass && (
+        <div className="fixed inset-0 z-40 max-w-md mx-auto bg-light-on-surface/50 flex items-center justify-center p-gutter-lg">
+          <div className="w-full bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-gutter-xl shadow-lg flex flex-col items-center gap-gutter-md text-center">
+            <div className="w-full flex items-center justify-between">
+              <h2 className="font-headline text-headline-md text-light-on-surface">
+                UTS Pass QR
+              </h2>
+              <button
+                type="button"
+                onClick={() => setQrModalPass(null)}
+                className="w-8 h-8 rounded-full bg-light-surface-container-low flex items-center justify-center text-light-on-surface"
+              >
+                <span className="material-symbols-outlined text-title-md">close</span>
+              </button>
+            </div>
+            <div className="w-44 h-44 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center">
+              <span className="material-symbols-outlined text-[96px] text-light-on-surface">
+                qr_code_2
+              </span>
+            </div>
+            <p className="font-mono text-mono-sm text-light-on-surface-variant break-all">
+              {qrModalPass.qrPayload ?? qrModalPass.passCodeValue}
+            </p>
+          </div>
+        </div>
+      )}
+
+      <BottomTabBar activeTab="availability" />
+    </>
+  );
+}

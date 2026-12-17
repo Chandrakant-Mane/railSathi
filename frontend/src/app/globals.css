@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: 'Wix Madefor Display';
+  --font-body: 'Radio Canada Big';
+  --font-mono: 'Red Hat Mono';
+}
+
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+@keyframes trainPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.4);
+    opacity: 0.15;
+  }
+}
+
+.train-pulse {
+  animation: trainPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes amberPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.22;
+  }
+}
+
+.pulse-ring {
+  animation: amberPulse 2.4s ease-in-out infinite;
+}
+
+.leaflet-container {
+  font-family: var(--font-body), sans-serif;
+  background-color: #f1f5f9;
+}
+
+.rs-station-label {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 6px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+  font-family: var(--font-body), sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 2px 6px !important;
+}
+
+.rs-station-label-active {
+  background: #5b4fe9 !important;
+  border-color: #5b4fe9 !important;
+  color: #ffffff !important;
+}
+
+.rs-station-label-dest {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid rgba(91, 79, 233, 0.4) !important;
+  color: #5b4fe9 !important;
+}
+
+.rs-station-label::before {
+  display: none !important;
+}

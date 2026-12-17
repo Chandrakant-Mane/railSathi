@@ -1,0 +1,570 @@
+import { z } from 'zod';
+import { envConfig } from '@/config/envConfig';
+import { ApiClientError } from '@/exception/ApiClientError';
+import { ApiEndpoints } from '@/http/ApiEndpoints';
+import { ApiHttpClient } from '@/http/ApiHttpClient';
+import { offlineStoreRepo } from '@/repository/impl/IndexedDbStoreRepositoryImpl';
+import {
+  CabPrefillSchema,
+  DemoSeedBundleSchema,
+  JourneySchema,
+  NextTrainsListSchema,
+  NotificationTimelineSchema,
+  ParsedTicketSchema,
+  ProfileSummarySchema,
+  RouteGeometrySchema,
+  SleepSessionSchema,
+  TdrPacketSchema,
+  TravelPassSchema,
+  type CabPrefill,
+  type DemoSeedBundle,
+  type Journey,
+  type NextTrainsList,
+  type NotificationTimeline,
+  type ParsedTicket,
+  type ProfileSummary,
+  type RiskLevel,
+  type RouteGeometry,
+  type SleepSession,
+  type TdrPacket,
+  type TravelPass,
+  type WalkPace,
+} from '@/schemas/railSchemas';
+import type { JourneyClientService } from '@/services/interfaces/JourneyClientService';
+import { buildCabDeepLink } from '@/util/timeFormatUtil';
+
+export class JourneyClientServiceImpl implements JourneyClientService {
+  private cachedSeed: DemoSeedBundle | null = null;
+
+  private async fetchDemoSeed(): Promise<DemoSeedBundle | null> {
+    if (this.cachedSeed) return this.cachedSeed;
+    if (!envConfig.demoModeDefault) return null;
+
+    const res = await fetch(envConfig.demoSeedUrl, { cache: 'no-store' });
+    if (!res.ok) {
+      throw new ApiClientError('Unable to load demo seed manifest', res.status, 'SEED_LOAD_ERROR');
+    }
+    const json = await res.json();
+    const parsed = DemoSeedBundleSchema.parse(json);
+    this.cachedSeed = parsed;
+    return parsed;
+  }
+
+  public async bootstrapInitialData(): Promise<DemoSeedBundle | null> {
+    if (typeof window === 'undefined') return null;
+
+    const alreadySeeded = await offlineStoreRepo.isSeeded();
+    if (!alreadySeeded) {
+      const seed = await this.fetchDemoSeed();
+      if (seed) {
+        await offlineStoreRepo.saveProfile(seed.profile);
+        await offlineStoreRepo.savePasses(seed.passes);
+        await offlineStoreRepo.saveTrips(seed.trips);
+        for (const geom of Object.values(seed.geometries)) {
+          await offlineStoreRepo.saveGeometry(geom);
+        }
+        await offlineStoreRepo.saveSleepSession(seed.sleepSession);
+        await offlineStoreRepo.saveNotifications(seed.notifications);
+        await offlineStoreRepo.saveTdrPacket(seed.tdrPacket);
+        await offlineStoreRepo.markSeeded();
+        return seed;
+      }
+    }
+    return this.fetchDemoSeed();
+  }
+
+  public async getTrips(): Promise<Journey[]> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const trips = await ApiHttpClient.request(
+          ApiEndpoints.TRIPS(),
+          z.array(JourneySchema),
+        );
+        await offlineStoreRepo.saveTrips(trips);
+        return trips;
+      } catch {
+        // Fallback cleanly to offline IndexedDB cache
+      }
+    }
+    await this.bootstrapInitialData();
+    return offlineStoreRepo.getTrips();
+  }
+
+  public async getTripById(tripId: string): Promise<Journey | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const trip = await ApiHttpClient.request(
+          ApiEndpoints.TRIP_DETAIL(tripId),
+          JourneySchema,
+        );
+        await offlineStoreRepo.saveTrip(trip);
+        return trip;
+      } catch {
+        // Fallback cleanly to offline cache
+      }
+    }
+    const trips = await this.getTrips();
+    return trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
+  }
+
+  public async getRouteGeometry(trainNo: string): Promise<RouteGeometry | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const geom = await ApiHttpClient.request(
+          ApiEndpoints.TRAIN_GEOMETRY(trainNo),
+          RouteGeometrySchema,
+        );
+        await offlineStoreRepo.saveGeometry(geom);
+        return geom;
+      } catch {
+        // Fallback cleanly to IndexedDB geometry cache
+      }
+    }
+    await this.bootstrapInitialData();
+    const cached = await offlineStoreRepo.getGeometry(trainNo);
+    if (cached) return cached;
+    const seed = await this.fetchDemoSeed();
+    if (!seed) return null;
+    const firstKey = Object.keys(seed.geometries)[0];
+    return firstKey ? seed.geometries[firstKey] : null;
+  }
+
+  public async scanTicketFile(file: File): Promise<ParsedTicket> {
+    if (!envConfig.docAllowedMimeTypes.includes(file.type)) {
+      throw new ApiClientError(
+        `Unsupported file type (${file.type}). Allowed: ${envConfig.docAllowedMimeTypes.join(', ')}`,
+        400,
+        'UNSUPPORTED_MIME',
+      );
+    }
+    if (file.size > envConfig.docMaxFileBytes) {
+      throw new ApiClientError(
+        `File exceeds maximum size limit of ${Math.round(envConfig.docMaxFileBytes / (1024 * 1024))} MB`,
+        400,
+        'FILE_TOO_LARGE',
+      );
+    }
+
+    if (ApiHttpClient.isBackendConfigured()) {
+      const PresignSchema = z.object({
+        uploadUrl: z.string().url(),
+        documentId: z.string().min(1),
+        s3Key: z.string().min(1),
+      });
+      const presign = await ApiHttpClient.request(
+        ApiEndpoints.PRESIGNED_UPLOAD(),
+        PresignSchema,
+        {
+          method: 'POST',
+          body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
+        },
+      );
+      await fetch(presign.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      return ApiHttpClient.request(ApiEndpoints.SCAN_TICKET(), ParsedTicketSchema, {
+        method: 'POST',
+        body: { documentId: presign.documentId, s3Key: presign.s3Key },
+      });
+    }
+
+    const seed = await this.fetchDemoSeed();
+    if (!seed) {
+      throw new ApiClientError('Backend API URL is not configured', 503, 'API_UNCONFIGURED');
+    }
+    return { ...seed.sampleTicket };
+  }
+
+  public async getSampleTicket(): Promise<ParsedTicket> {
+    const seed = await this.fetchDemoSeed();
+    if (!seed) {
+      throw new ApiClientError('Demo mode is disabled', 404, 'DEMO_DISABLED');
+    }
+    return { ...seed.sampleTicket };
+  }
+
+  private computeRiskFromBuffer(bufferMin: number): { riskLevel: RiskLevel; riskLabel: string } {
+    if (bufferMin < 0) {
+      return { riskLevel: 'MISSED', riskLabel: 'Missed' };
+    }
+    if (bufferMin <= envConfig.criticalMarginMin) {
+      return { riskLevel: 'HIGH_RISK', riskLabel: 'High Risk' };
+    }
+    if (bufferMin <= envConfig.safeMarginMin + 10) {
+      return { riskLevel: 'MODERATE_RISK', riskLabel: 'Moderate Risk' };
+    }
+    return { riskLevel: 'SAFE', riskLabel: 'Safe' };
+  }
+
+  private getWalkBuffer(pace: WalkPace): number {
+    if (pace === 'SOLO_LIGHT') return envConfig.walkBufferSoloMin;
+    if (pace === 'FAMILY_HEAVY') return envConfig.walkBufferFamilyMin;
+    return envConfig.walkBufferStandardMin;
+  }
+
+  public async saveParsedTicketAsJourney(
+    ticket: ParsedTicket,
+    walkPace: WalkPace = 'STANDARD',
+  ): Promise<Journey> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      const created = await ApiHttpClient.request(ApiEndpoints.TRIPS(), JourneySchema, {
+        method: 'POST',
+        body: { ticket, walkPace },
+      });
+      await offlineStoreRepo.saveTrip(created);
+      return created;
+    }
+
+    const tripId = `trip-${ticket.trainNo}-${ticket.pnr.slice(-4)}`;
+    const hasLeg2 = Boolean(ticket.hasConnectingLeg && ticket.leg2TrainNo);
+    const bufferMin = hasLeg2 ? 35 - this.getWalkBuffer(walkPace) : 40;
+    const { riskLevel, riskLabel } = this.computeRiskFromBuffer(bufferMin);
+
+    const newTrip: Journey = {
+      tripId,
+      title: hasLeg2
+        ? `${ticket.trainNo} ${ticket.trainName} → ${ticket.leg2TrainNo} ${ticket.leg2TrainName}`
+        : `${ticket.trainNo} ${ticket.trainName}`,
+      corridorSummary: hasLeg2
+        ? `${ticket.fromStation} → ${ticket.leg2ToStation} • Via ${ticket.toStation}`
+        : `${ticket.fromStation} → ${ticket.toStation}`,
+      pnr: ticket.pnr,
+      riskLevel,
+      riskLabel,
+      transferBufferMin: bufferMin,
+      transferStation: ticket.toStation,
+      transferStationCode: ticket.toStation.slice(0, 4).toUpperCase(),
+      walkPace,
+      liveSpeedKmh: 68,
+      liveDelayMinutes: 0,
+      updatedAgoLabel: 'Updated just now',
+      dataSourceLabel: 'Live Rail API • Updated just now',
+      leg1: {
+        legNumber: 1,
+        trainNo: ticket.trainNo,
+        trainName: ticket.trainName,
+        pnr: ticket.pnr,
+        platform: ticket.platform ?? '',
+        fromStation: ticket.fromStation,
+        fromCode: ticket.fromStation.slice(0, 4).toUpperCase(),
+        toStation: ticket.toStation,
+        toCode: ticket.toStation.slice(0, 4).toUpperCase(),
+        scheduledDeparture: ticket.departureTime,
+        scheduledArrival: ticket.arrivalTime,
+        estimatedTime: ticket.arrivalTime,
+        delayMinutes: 0,
+        statusLabel: 'On time',
+        remainingKm: 24,
+        onboarded: true,
+      },
+      ...(hasLeg2
+        ? {
+            leg2: {
+              legNumber: 2,
+              trainNo: ticket.leg2TrainNo ?? '',
+              trainName: ticket.leg2TrainName ?? '',
+              pnr: ticket.pnr,
+              platform: ticket.leg2Platform ?? '',
+              fromStation: ticket.leg2FromStation || ticket.toStation,
+              fromCode: (ticket.leg2FromStation || ticket.toStation).slice(0, 4).toUpperCase(),
+              toStation: ticket.leg2ToStation ?? '',
+              toCode: (ticket.leg2ToStation ?? '').slice(0, 4).toUpperCase(),
+              scheduledDeparture: ticket.leg2DepartureTime ?? '',
+              scheduledArrival: ticket.leg2ArrivalTime ?? '',
+              estimatedTime: ticket.leg2DepartureTime ?? '',
+              delayMinutes: 0,
+              statusLabel: 'On time',
+              onboarded: false,
+            },
+          }
+        : {}),
+    };
+
+    await offlineStoreRepo.saveTrip(newTrip);
+    return newTrip;
+  }
+
+  public async applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      await ApiHttpClient.request(ApiEndpoints.DEMO_OVERRIDES(), JourneySchema, {
+        method: 'POST',
+        body: { tripId, delayMinutes: simulatedDelayMin },
+      });
+      const evaluated = await ApiHttpClient.request(
+        ApiEndpoints.TRIP_EVALUATE(tripId),
+        JourneySchema,
+        { method: 'POST' },
+      );
+      await offlineStoreRepo.saveTrip(evaluated);
+      return evaluated;
+    }
+
+    const existing = await this.getTripById(tripId);
+    if (!existing) {
+      throw new ApiClientError('Journey not found', 404, 'TRIP_NOT_FOUND');
+    }
+
+    const baseBuffer = 45 - this.getWalkBuffer(existing.walkPace);
+    const updatedBuffer = baseBuffer - simulatedDelayMin;
+    const { riskLevel, riskLabel } = this.computeRiskFromBuffer(updatedBuffer);
+
+    const updated: Journey = {
+      ...existing,
+      liveDelayMinutes: simulatedDelayMin,
+      transferBufferMin: Math.max(0, updatedBuffer),
+      riskLevel,
+      riskLabel,
+      updatedAgoLabel: 'Updated just now',
+      dataSourceLabel: 'Demo Delay Simulator • Updated just now',
+      leg1: {
+        ...existing.leg1,
+        delayMinutes: simulatedDelayMin,
+        statusLabel: simulatedDelayMin > 0 ? `+${simulatedDelayMin}m late` : 'On time',
+      },
+    };
+    await offlineStoreRepo.saveTrip(updated);
+    return updated;
+  }
+
+  public async getSleepSession(tripId: string): Promise<SleepSession | null> {
+    await this.bootstrapInitialData();
+    const cached = await offlineStoreRepo.getSleepSession(tripId);
+    if (cached) return cached;
+    const seed = await this.fetchDemoSeed();
+    return seed?.sleepSession ?? null;
+  }
+
+  public async acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const res = await ApiHttpClient.request(
+          ApiEndpoints.TRACKING_ACK(tripId),
+          SleepSessionSchema,
+          { method: 'POST', body: { acknowledged: true } },
+        );
+        await offlineStoreRepo.saveSleepSession(res);
+        return res;
+      } catch {
+        // Persist locally offline
+      }
+    }
+
+    const current = await this.getSleepSession(tripId);
+    if (!current) return null;
+    const updated: SleepSession = { ...current, acknowledged: true };
+    await offlineStoreRepo.saveSleepSession(updated);
+    return updated;
+  }
+
+  public async decrementEscalationTimer(tripId: string): Promise<SleepSession | null> {
+    const current = await this.getSleepSession(tripId);
+    if (!current || current.acknowledged) return current;
+    const updated: SleepSession = {
+      ...current,
+      escalationSecondsLeft: Math.max(0, current.escalationSecondsLeft - 1),
+    };
+    await offlineStoreRepo.saveSleepSession(updated);
+    return updated;
+  }
+
+  public async getCabPrefill(
+    tripId: string,
+    dropoffAddress?: string,
+    exitGate?: string,
+  ): Promise<CabPrefill | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        return await ApiHttpClient.request(ApiEndpoints.CAB_PREFILLS(), CabPrefillSchema, {
+          method: 'POST',
+          body: { tripId, dropoffAddress, exitGate },
+        });
+      } catch {
+        // Fallback to local template builder
+      }
+    }
+
+    const seed = await this.fetchDemoSeed();
+    if (!seed) return null;
+    const base = seed.cabPrefill;
+    const resolvedDropoff = dropoffAddress?.trim() || base.dropoffAddress;
+    const resolvedGate = exitGate?.trim() || base.exitGate;
+    const pickupLabel = `${base.pickupStationName} (${resolvedGate})`;
+
+    const linkParams = {
+      pickupLat: base.pickupLat,
+      pickupLon: base.pickupLon,
+      pickupName: pickupLabel,
+      dropoffName: resolvedDropoff,
+    };
+
+    const templateMap: Record<'uber' | 'ola' | 'rapido', string> = {
+      uber: envConfig.cabUberDeeplinkTpl,
+      ola: envConfig.cabOlaDeeplinkTpl,
+      rapido: envConfig.cabRapidoDeeplinkTpl,
+    };
+
+    return {
+      ...base,
+      dropoffAddress: resolvedDropoff,
+      exitGate: resolvedGate,
+      providers: base.providers.map((p) => ({
+        ...p,
+        deepLink: buildCabDeepLink(templateMap[p.id], linkParams),
+      })),
+    };
+  }
+
+  public async getProfile(): Promise<ProfileSummary | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const profile = await ApiHttpClient.request(
+          ApiEndpoints.USER_PROFILE(),
+          ProfileSummarySchema,
+        );
+        await offlineStoreRepo.saveProfile(profile);
+        return profile;
+      } catch {
+        // Offline cache fallback
+      }
+    }
+    await this.bootstrapInitialData();
+    return offlineStoreRepo.getProfile();
+  }
+
+  public async getPasses(): Promise<TravelPass[]> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const passes = await ApiHttpClient.request(
+          ApiEndpoints.USER_PASSES(),
+          z.array(TravelPassSchema),
+        );
+        await offlineStoreRepo.savePasses(passes);
+        return passes;
+      } catch {
+        // Offline cache fallback
+      }
+    }
+    await this.bootstrapInitialData();
+    return offlineStoreRepo.getPasses();
+  }
+
+  public async upsertPass(pass: TravelPass): Promise<TravelPass[]> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      await ApiHttpClient.request(
+        ApiEndpoints.USER_PASS_BY_ID(pass.passId),
+        TravelPassSchema,
+        { method: 'PUT', body: pass },
+      );
+    }
+    await offlineStoreRepo.upsertPass(pass);
+    return offlineStoreRepo.getPasses();
+  }
+
+  public async deletePass(passId: string): Promise<TravelPass[]> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      await ApiHttpClient.request(
+        ApiEndpoints.USER_PASS_BY_ID(passId),
+        z.unknown(),
+        { method: 'DELETE' },
+      );
+    }
+    await offlineStoreRepo.deletePass(passId);
+    return offlineStoreRepo.getPasses();
+  }
+
+  public async getNotifications(): Promise<NotificationTimeline | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const timeline = await ApiHttpClient.request(
+          ApiEndpoints.NOTIFICATIONS(),
+          NotificationTimelineSchema,
+        );
+        await offlineStoreRepo.saveNotifications(timeline);
+        return timeline;
+      } catch {
+        // Offline fallback
+      }
+    }
+    await this.bootstrapInitialData();
+    return offlineStoreRepo.getNotifications();
+  }
+
+  public async markAlertRead(alertId: string): Promise<NotificationTimeline | null> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        await ApiHttpClient.request(ApiEndpoints.NOTIFICATIONS_READ(), z.unknown(), {
+          method: 'PATCH',
+          body: { alertIds: [alertId] },
+        });
+      } catch {
+        // Update locally
+      }
+    }
+    const current = await this.getNotifications();
+    if (!current) return null;
+    const updatedList = current.earlierUpdates.map((item) =>
+      item.alertId === alertId ? { ...item, read: true } : item,
+    );
+    const updated: NotificationTimeline = {
+      ...current,
+      unreadCount: updatedList.filter((i) => !i.read).length,
+      earlierUpdates: updatedList,
+    };
+    await offlineStoreRepo.saveNotifications(updated);
+    return updated;
+  }
+
+  public async getNextTrains(
+    fromStation?: string,
+    toStation?: string,
+    filter: 'ALL' | 'DIRECT' | 'ONTIME' = 'ALL',
+  ): Promise<NextTrainsList | null> {
+    if (ApiHttpClient.isBackendConfigured() && fromStation && toStation) {
+      try {
+        return await ApiHttpClient.request(
+          ApiEndpoints.TRAINS_BETWEEN(fromStation, toStation, Date.now(), filter),
+          NextTrainsListSchema,
+        );
+      } catch {
+        // Fallback to seed
+      }
+    }
+    const seed = await this.fetchDemoSeed();
+    if (!seed) return null;
+    return {
+      ...seed.nextTrains,
+      fromStation: fromStation || seed.nextTrains.fromStation,
+      toStation: toStation || seed.nextTrains.toStation,
+    };
+  }
+
+  public async getTdrPacket(tripId?: string): Promise<TdrPacket | null> {
+    if (ApiHttpClient.isBackendConfigured() && tripId) {
+      try {
+        const packet = await ApiHttpClient.request(
+          ApiEndpoints.TRIP_TDR(tripId),
+          TdrPacketSchema,
+        );
+        await offlineStoreRepo.saveTdrPacket(packet);
+        return packet;
+      } catch {
+        // Offline fallback
+      }
+    }
+    await this.bootstrapInitialData();
+    if (tripId) {
+      const cached = await offlineStoreRepo.getTdrPacket(tripId);
+      if (cached) return cached;
+    }
+    const seed = await this.fetchDemoSeed();
+    if (!seed) return null;
+    return {
+      ...seed.tdrPacket,
+      portalUrl: envConfig.irctcTdrPortalUrl,
+    };
+  }
+}
+
+export const journeyClientService: JourneyClientService = new JourneyClientServiceImpl();

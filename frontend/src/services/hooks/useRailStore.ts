@@ -1,0 +1,140 @@
+'use client';
+
+import { create } from 'zustand';
+import type {
+  Journey,
+  NotificationTimeline,
+  ParsedTicket,
+  ProfileSummary,
+  RouteGeometry,
+  SleepSession,
+  TravelPass,
+} from '@/schemas/railSchemas';
+import { journeyClientService } from '@/services/impl/JourneyClientServiceImpl';
+
+interface RailState {
+  loading: boolean;
+  initialized: boolean;
+  trips: Journey[];
+  activeTripId: string | null;
+  activeGeometry: RouteGeometry | null;
+  draftTicket: ParsedTicket | null;
+  profile: ProfileSummary | null;
+  passes: TravelPass[];
+  notifications: NotificationTimeline | null;
+  sleepSession: SleepSession | null;
+  errorMessage: string | null;
+
+  initializeApp: () => Promise<void>;
+  setActiveTripId: (tripId: string) => Promise<void>;
+  setDraftTicket: (ticket: ParsedTicket | null) => void;
+  saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
+  applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
+  acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
+  tickSleepEscalation: (tripId: string) => Promise<void>;
+  upsertPass: (pass: TravelPass) => Promise<void>;
+  deletePass: (passId: string) => Promise<void>;
+  markAlertRead: (alertId: string) => Promise<void>;
+}
+
+export const useRailStore = create<RailState>((set, get) => ({
+  loading: false,
+  initialized: false,
+  trips: [],
+  activeTripId: null,
+  activeGeometry: null,
+  draftTicket: null,
+  profile: null,
+  passes: [],
+  notifications: null,
+  sleepSession: null,
+  errorMessage: null,
+
+  initializeApp: async () => {
+    if (get().initialized || get().loading) return;
+    set({ loading: true, errorMessage: null });
+    try {
+      await journeyClientService.bootstrapInitialData();
+      const [trips, profile, passes, notifications] = await Promise.all([
+        journeyClientService.getTrips(),
+        journeyClientService.getProfile(),
+        journeyClientService.getPasses(),
+        journeyClientService.getNotifications(),
+      ]);
+
+      const activeTrip = trips[0] ?? null;
+      const [activeGeometry, sleepSession] = await Promise.all([
+        activeTrip ? journeyClientService.getRouteGeometry(activeTrip.leg1.trainNo) : Promise.resolve(null),
+        activeTrip ? journeyClientService.getSleepSession(activeTrip.tripId) : Promise.resolve(null),
+      ]);
+
+      set({
+        loading: false,
+        initialized: true,
+        trips,
+        activeTripId: activeTrip?.tripId ?? null,
+        activeGeometry,
+        profile,
+        passes,
+        notifications,
+        sleepSession,
+      });
+    } catch (err) {
+      set({
+        loading: false,
+        errorMessage: err instanceof Error ? err.message : 'Failed to initialize RailSaathi',
+      });
+    }
+  },
+
+  setActiveTripId: async (tripId: string) => {
+    const trip = get().trips.find((t) => t.tripId === tripId) ?? (await journeyClientService.getTripById(tripId));
+    if (!trip) return;
+    const geom = await journeyClientService.getRouteGeometry(trip.leg1.trainNo);
+    set({ activeTripId: trip.tripId, activeGeometry: geom });
+  },
+
+  setDraftTicket: (ticket) => set({ draftTicket: ticket }),
+
+  saveDraftTicket: async (ticket) => {
+    const saved = await journeyClientService.saveParsedTicketAsJourney(ticket);
+    const trips = await journeyClientService.getTrips();
+    const geom = await journeyClientService.getRouteGeometry(saved.leg1.trainNo);
+    set({ trips, activeTripId: saved.tripId, activeGeometry: geom, draftTicket: null });
+    return saved;
+  },
+
+  applyDemoDelay: async (tripId, delayMin) => {
+    const updated = await journeyClientService.applyDemoDelay(tripId, delayMin);
+    const trips = await journeyClientService.getTrips();
+    set({ trips });
+    return updated;
+  },
+
+  acknowledgeSleepAlarm: async (tripId) => {
+    const updated = await journeyClientService.acknowledgeWakeAlarm(tripId);
+    set({ sleepSession: updated });
+  },
+
+  tickSleepEscalation: async (tripId) => {
+    const updated = await journeyClientService.decrementEscalationTimer(tripId);
+    if (updated) {
+      set({ sleepSession: updated });
+    }
+  },
+
+  upsertPass: async (pass) => {
+    const passes = await journeyClientService.upsertPass(pass);
+    set({ passes });
+  },
+
+  deletePass: async (passId) => {
+    const passes = await journeyClientService.deletePass(passId);
+    set({ passes });
+  },
+
+  markAlertRead: async (alertId) => {
+    const notifications = await journeyClientService.markAlertRead(alertId);
+    set({ notifications });
+  },
+}));
