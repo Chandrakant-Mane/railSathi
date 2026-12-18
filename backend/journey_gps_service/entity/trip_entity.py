@@ -35,6 +35,7 @@ class JourneyDTO(BaseModel):
     transferStation: str
     transferStationCode: str
     walkPace: Literal["SOLO_LIGHT", "STANDARD", "FAMILY_HEAVY"] = "STANDARD"
+    wakeLeadMin: int = 20
     liveSpeedKmh: float = 0.0
     liveDelayMinutes: int = 0
     updatedAgoLabel: str = "Saved just now"

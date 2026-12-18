@@ -15,6 +15,7 @@ export default function WakeUpAlarmPage() {
     activeGeometry,
     acknowledgeSleepAlarm,
     tickSleepEscalation,
+    updateWakeLeadMin,
   } = useRailStore();
 
   const gps = useAdaptiveGps(
@@ -176,6 +177,32 @@ export default function WakeUpAlarmPage() {
             <span className="font-label text-label-md text-light-amber text-right">
               {sleepSession.signalModeLabel}
             </span>
+          </div>
+
+          <div className="flex flex-col gap-gutter-xs pt-gutter-xs border-t border-light-outline-variant">
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-xs text-light-on-surface-variant">
+                <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
+                  alarm
+                </span>
+                <span className="font-label text-label-md">Alarm Lead Time:</span>
+              </div>
+              <span className="font-label text-label-md text-light-primary tabular-nums">
+                {sleepSession.wakeLeadMin} min before
+              </span>
+            </div>
+            <input
+              type="range"
+              min={5}
+              max={60}
+              step={5}
+              value={sleepSession.wakeLeadMin}
+              aria-label="Alarm lead time in minutes before destination"
+              onChange={(e) =>
+                void updateWakeLeadMin(sleepSession.tripId, Number(e.target.value))
+              }
+              className="w-full accent-light-primary cursor-pointer"
+            />
           </div>
         </div>
 

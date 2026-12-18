@@ -28,7 +28,8 @@ interface RailState {
   initializeApp: () => Promise<void>;
   setActiveTripId: (tripId: string) => Promise<void>;
   setDraftTicket: (ticket: ParsedTicket | null) => void;
-  saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
+  saveDraftTicket: (ticket: ParsedTicket, wakeLeadMin?: number) => Promise<Journey>;
+  updateWakeLeadMin: (tripId: string, wakeLeadMin: number) => Promise<void>;
   deleteTrip: (tripId: string) => Promise<void>;
   deleteTripLeg: (tripId: string, legNumber: number) => Promise<void>;
   applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
@@ -107,15 +108,39 @@ export const useRailStore = create<RailState>((set, get) => ({
     set({ draftTicket: ticket });
   },
 
-  saveDraftTicket: async (ticket) => {
-    const saved = await journeyClientService.saveParsedTicketAsJourney(ticket);
-    const trips = await journeyClientService.getTrips();
-    const geom = await journeyClientService.getRouteGeometry(saved.leg1.trainNo);
+  saveDraftTicket: async (ticket, wakeLeadMin) => {
+    const saved = await journeyClientService.saveParsedTicketAsJourney(
+      ticket,
+      'STANDARD',
+      wakeLeadMin,
+    );
+    const [trips, geom, sleepSession] = await Promise.all([
+      journeyClientService.getTrips(),
+      journeyClientService.getRouteGeometry(saved.leg1.trainNo),
+      journeyClientService.getSleepSession(saved.tripId),
+    ]);
     if (typeof window !== 'undefined') {
       window.sessionStorage.removeItem('railsathi_draft_ticket');
     }
-    set({ trips, activeTripId: saved.tripId, activeGeometry: geom, draftTicket: null });
+    set({
+      trips,
+      activeTripId: saved.tripId,
+      activeGeometry: geom,
+      sleepSession: sleepSession ?? get().sleepSession,
+      draftTicket: null,
+    });
     return saved;
+  },
+
+  updateWakeLeadMin: async (tripId, wakeLeadMin) => {
+    const current = get().sleepSession;
+    if (current) {
+      set({ sleepSession: { ...current, wakeLeadMin } });
+    }
+    const updated = await journeyClientService.updateWakeLeadMin(tripId, wakeLeadMin);
+    if (updated) {
+      set({ sleepSession: updated });
+    }
   },
 
   deleteTrip: async (tripId) => {

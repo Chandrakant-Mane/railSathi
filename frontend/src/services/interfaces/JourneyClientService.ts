@@ -22,12 +22,13 @@ export interface JourneyClientService {
   scanTicketFile(file: File): Promise<ParsedTicket>;
   scanPassFile(file: File): Promise<ParsedPass>;
   getSampleTicket(): Promise<ParsedTicket>;
-  saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace): Promise<Journey>;
+  saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace, wakeLeadMin?: number): Promise<Journey>;
   deleteTrip(tripId: string): Promise<Journey[]>;
   deleteTripLeg(tripId: string, legNumber: number): Promise<Journey[]>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;
+  updateWakeLeadMin(tripId: string, wakeLeadMin: number, tripFallback?: Journey): Promise<SleepSession | null>;
   acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null>;
   decrementEscalationTimer(tripId: string): Promise<SleepSession | null>;
 

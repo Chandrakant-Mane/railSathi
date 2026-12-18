@@ -42,3 +42,4 @@ class CreateTripReq(BaseModel):
 
     ticket: TicketInput
     walkPace: Literal["SOLO_LIGHT", "STANDARD", "FAMILY_HEAVY"] = "STANDARD"
+    wakeLeadMin: Optional[int] = Field(default=None, ge=5, le=60)

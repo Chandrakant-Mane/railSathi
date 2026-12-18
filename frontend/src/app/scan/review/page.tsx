@@ -154,6 +154,7 @@ export default function ParsedTicketReviewPage() {
   const router = useRouter();
   const { draftTicket, saveDraftTicket } = useRailStore();
   const [form, setForm] = useState<ParsedTicket | null>(draftTicket);
+  const [wakeLeadMin, setWakeLeadMin] = useState<number>(envConfig.defaultWakeLeadMin);
   const [saving, setSaving] = useState(false);
   const [scanningLegIdx, setScanningLegIdx] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -298,7 +299,7 @@ export default function ParsedTicketReviewPage() {
     setSaving(true);
     setErrorMsg(null);
     try {
-      await saveDraftTicket(form);
+      await saveDraftTicket(form, wakeLeadMin);
       router.push(APP_ROUTES.TRACK);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save journey');
@@ -624,6 +625,55 @@ export default function ParsedTicketReviewPage() {
                 chevron_right
               </span>
             </button>
+          </section>
+
+          <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-sm">
+                <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
+                  alarm
+                </span>
+                <div className="flex flex-col">
+                  <span className="font-title text-title-sm text-light-on-surface">
+                    Wake-Up Alarm Lead Time
+                  </span>
+                  <span className="font-body text-body-xs text-light-on-surface-variant">
+                    Ring before reaching destination station
+                  </span>
+                </div>
+              </div>
+              <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container text-light-primary font-label text-label-md tabular-nums shrink-0">
+                {wakeLeadMin} min before
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min={5}
+              max={60}
+              step={5}
+              value={wakeLeadMin}
+              aria-label="Wake-up alarm lead time in minutes before destination"
+              onChange={(e) => setWakeLeadMin(Number(e.target.value))}
+              className="w-full accent-light-primary cursor-pointer"
+            />
+
+            <div className="flex items-center justify-between gap-gutter-xs">
+              {[10, 15, 20, 30, 45].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setWakeLeadMin(mins)}
+                  className={`flex-1 py-gutter-xs rounded-md font-label text-label-sm border transition-colors ${
+                    wakeLeadMin === mins
+                      ? 'bg-light-primary text-light-on-primary border-light-primary'
+                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:border-light-primary/50'
+                  }`}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
           </section>
 
           {errorMsg && (

@@ -161,6 +161,7 @@ class TripServiceImpl(ITripService):
             transferStation=leg1.toStation,
             transferStationCode=leg1.toCode,
             walkPace=req.walkPace,
+            wakeLeadMin=req.wakeLeadMin if req.wakeLeadMin is not None else 20,
             liveSpeedKmh=0.0,
             liveDelayMinutes=0,
             updatedAgoLabel="Saved just now",
