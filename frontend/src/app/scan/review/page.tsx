@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import type { ConnectingLeg, ParsedTicket } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
@@ -104,12 +105,19 @@ function isSameTicket(
   );
 }
 
+function formatSourceLabel(raw?: string): string {
+  const val = (raw ?? '').trim().toUpperCase();
+  if (val === 'IRCTC_ETICKET') return 'IRCTC e-Ticket';
+  if (val === 'UTS_TICKET') return 'UTS Ticket';
+  return raw?.trim() || 'Ticket';
+}
+
 function getLegErrors(form: ParsedTicket): Record<number, string> {
   const errors: Record<number, string> = {};
   const leg1Dep = parseRailwayDateTime(form.departureTime);
   const leg1Arr = parseRailwayDateTime(form.arrivalTime);
   if (!isAfter(leg1Arr, leg1Dep)) {
-    errors[0] = '⚠ Invalid Leg 1 Timings — Arrival must be after Departure';
+    errors[0] = 'Arrival time must be after departure time.';
   }
 
   let prevArr = leg1Arr;
@@ -131,18 +139,18 @@ function getLegErrors(form: ParsedTicket): Record<number, string> {
 
     const dupIdx = allLegs.slice(0, legIdx).findIndex((prev) => isSameTicket(prev, leg));
     if (dupIdx !== -1) {
-      errors[legIdx] = `⚠ Same ticket uploaded twice — already used in Leg ${dupIdx + 1}.`;
+      errors[legIdx] = `This ticket is already added in Train ${dupIdx + 1}.`;
       continue;
     }
 
     const dep = parseRailwayDateTime(leg.departureTime ?? '');
     if (!isAfter(dep, prevArr)) {
-      errors[legIdx] = `⚠ Invalid Connection — Leg ${legNum} Departure must be after Leg ${legNum - 1} Arrival`;
+      errors[legIdx] = `Train ${legNum} departure must be after Train ${legNum - 1} arrival.`;
       continue;
     }
     const arr = parseRailwayDateTime(leg.arrivalTime ?? '');
     if (!isAfter(arr, dep)) {
-      errors[legIdx] = `⚠ Invalid Leg ${legNum} Timings — Leg ${legNum} Arrival must be after Leg ${legNum} Departure`;
+      errors[legIdx] = `Train ${legNum} arrival must be after its departure.`;
     }
     if (arr) prevArr = arr;
   }
@@ -319,38 +327,26 @@ export default function ParsedTicketReviewPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm">
-          <Link
-            href={APP_ROUTES.SCAN}
-            aria-label="Back to Camera Upload"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change"
+      <AppHeader
+        title="Review Journey"
+        backHref={APP_ROUTES.SCAN}
+        rightSlot={
+          <span
+            role="status"
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
           >
-            <span className="material-symbols-outlined text-title-md">arrow_back</span>
-          </Link>
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            Verify Ticket Details
-          </h1>
-        </div>
-
-        <span
-          role="status"
-          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
-        >
-          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-            check_circle
+            <span>{form.autoExtracted ? 'Scanned' : 'Manual'}</span>
           </span>
-          <span>{form.autoExtracted ? 'Auto-Extracted' : 'Manual Entry'}</span>
-        </span>
-      </header>
+        }
+      />
 
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
         <form onSubmit={handleSave} className="flex flex-col gap-gutter-lg">
           <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <header className="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
-              <h2 className="font-title text-title-md text-light-on-surface">Leg 1 Details</h2>
-              <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                {form.sourceType}
+              <h2 className="font-title text-title-md text-light-on-surface">Train 1</h2>
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                {formatSourceLabel(form.sourceType)}
               </span>
             </header>
 
@@ -473,7 +469,7 @@ export default function ParsedTicketReviewPage() {
             >
               <header className="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
                 <h2 className="font-title text-title-md text-light-on-surface">
-                  Leg {idx + 2} Details (Connecting)
+                  Connecting Train {idx + 2}
                 </h2>
                 <button
                   type="button"
@@ -484,14 +480,14 @@ export default function ParsedTicketReviewPage() {
                 </button>
               </header>
 
-              <label className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border border-dashed border-light-primary bg-light-primary-container/20 text-light-primary font-label text-label-md hover:bg-light-primary-container/40 cursor-pointer">
+              <label className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-primary-container/25 cursor-pointer transition-colors">
                 <span className="material-symbols-outlined text-title-sm" aria-hidden="true">
                   upload_file
                 </span>
                 <span>
                   {scanningLegIdx === idx
-                    ? `Scanning Leg ${idx + 2} Ticket…`
-                    : `Scan Leg ${idx + 2} Ticket (Photo / PDF)`}
+                    ? `Reading Train ${idx + 2}…`
+                    : `Upload Train ${idx + 2} Ticket`}
                 </span>
                 <input
                   type="file"
@@ -600,29 +596,12 @@ export default function ParsedTicketReviewPage() {
             <button
               type="button"
               onClick={addConnectingLeg}
-              className="w-full bg-light-surface-container-lowest border border-dashed border-light-primary rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-light-primary-container/30 transition-colors duration-state-change ease-state-change text-left"
+              className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg px-gutter-lg py-gutter-md flex items-center justify-center gap-gutter-sm text-light-primary font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change"
             >
-              <div className="flex items-center gap-gutter-md">
-                <span className="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    add_circle
-                  </span>
-                </span>
-                <div className="flex flex-col">
-                  <span className="font-title text-title-md text-light-primary text-balance">
-                    + Add More Trains (Connecting Leg)
-                  </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">
-                    Upload or enter Leg {connectingLegs.length + 2} ticket for transfer tracking
-                  </span>
-                </div>
-              </div>
-              <span
-                className="material-symbols-outlined text-light-primary text-title-md shrink-0"
-                aria-hidden="true"
-              >
-                chevron_right
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                add
               </span>
+              <span>Add Connecting Train</span>
             </button>
           </section>
 
@@ -638,7 +617,7 @@ export default function ParsedTicketReviewPage() {
               disabled={saving}
               className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change disabled:opacity-60"
             >
-              <span>{saving ? 'Saving…' : 'Save Changes'}</span>
+              <span>{saving ? 'Saving…' : 'Save Journey'}</span>
             </button>
 
             <Link

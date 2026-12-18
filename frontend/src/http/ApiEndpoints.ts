@@ -5,6 +5,9 @@ function buildUrl(path: string): string {
 }
 
 export const ApiEndpoints = {
+  AUTH_OTP_REQUEST: () => buildUrl('/api/v1/auth/otp/request'),
+  AUTH_OTP_VERIFY: () => buildUrl('/api/v1/auth/otp/verify'),
+
   PRESIGNED_UPLOAD: () => buildUrl('/api/v1/documents/presigned-urls'),
   SCAN_TICKET: () => buildUrl('/api/v1/documents/tickets/scan'),
   SCAN_PASS: () => buildUrl('/api/v1/documents/passes/scan'),

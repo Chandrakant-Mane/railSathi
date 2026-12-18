@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { IndiaRailMap } from '@/components/map/IndiaRailMap';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { useRailStore } from '@/services/hooks/useRailStore';
@@ -19,6 +20,8 @@ export default function IndividualLiveJourneyPage({
   const { trips, activeGeometry, setActiveTripId, applyDemoDelay } = useRailStore();
   const [stepIdx, setStepIdx] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
+  const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<string>('Locating…');
 
   const trip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
 
@@ -27,6 +30,24 @@ export default function IndividualLiveJourneyPage({
       void setActiveTripId(tripId);
     }
   }, [tripId, setActiveTripId]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsStatus('GPS unavailable');
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setLiveGps([pos.coords.latitude, pos.coords.longitude]);
+        setGpsStatus(`Live GPS (${Math.round(pos.coords.accuracy)}m)`);
+      },
+      () => {
+        setGpsStatus('Allow location for live tracking');
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
 
   const handleCycleDemoDelay = async () => {
     if (!trip) return;
@@ -59,23 +80,10 @@ export default function IndividualLiveJourneyPage({
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
-        <div className="flex items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm min-w-0">
-            <Link
-              href={APP_ROUTES.TRACK}
-              aria-label="Back to My Tracked Journeys"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low shrink-0"
-            >
-              <span className="material-symbols-outlined text-title-md">arrow_back</span>
-            </Link>
-            <h1 className="font-headline text-headline-md text-light-on-surface truncate">
-              {trip.corridorSummary.replace(' • Via ', ' → ')}
-            </h1>
-          </div>
-        </div>
-
-        <div>
+      <AppHeader
+        title={trip.corridorSummary.replace(' • Via ', ' → ')}
+        backHref={APP_ROUTES.TRACK}
+        rightSlot={
           <span
             role="status"
             className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm"
@@ -83,24 +91,31 @@ export default function IndividualLiveJourneyPage({
             <span className="w-2 h-2 rounded-full bg-light-emerald" aria-hidden="true" />
             <span className="tabular-nums">{trip.dataSourceLabel}</span>
           </span>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="flex-1 flex flex-col pb-28">
-        <section className="px-page-margin py-gutter-lg">
+      <main className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-gutter-lg px-page-margin py-gutter-lg pb-28">
+        <section className="md:col-span-7">
           <div className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-gutter-sm">
               <span className="font-label text-label-md text-light-on-surface-variant">
-                Live Route Progress
+                Live Map • {gpsStatus}
               </span>
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                {trip.leg1.remainingKm ?? 0} km to {trip.transferStation}
+                {liveGps
+                  ? `${liveGps[0].toFixed(4)}, ${liveGps[1].toFixed(4)}`
+                  : `${trip.leg1.remainingKm ?? 0} km to ${trip.transferStation}`}
               </span>
             </div>
 
-            <div className="relative w-full h-40 bg-light-surface-container-low rounded-md overflow-hidden">
+            <div className="relative w-full h-64 md:h-96 bg-light-surface-container-low rounded-md overflow-hidden">
               <IndiaRailMap
-                geometry={activeGeometry}
+                geometry={
+                  activeGeometry && activeGeometry.trainNo === trip.leg1.trainNo
+                    ? activeGeometry
+                    : null
+                }
+                liveGpsCoords={liveGps}
                 highlightStationCode={trip.transferStationCode}
                 compact
               />
@@ -108,7 +123,7 @@ export default function IndividualLiveJourneyPage({
           </div>
         </section>
 
-        <section className="px-page-margin flex-1 flex flex-col gap-gutter-md">
+        <section className="md:col-span-5 flex flex-col gap-gutter-md">
           <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
             <div className="flex items-center justify-between gap-gutter-sm">
               <h2 className="font-title text-title-md text-light-on-surface">

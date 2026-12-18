@@ -5,10 +5,12 @@ import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
 import { IndiaRailMap } from '@/components/map/IndiaRailMap';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
+import { useAuthStore } from '@/services/hooks/useAuthStore';
 import { useAdaptiveGps } from '@/services/hooks/useAdaptiveGps';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
 export default function HomePage() {
+  const authUser = useAuthStore((s) => s.user);
   const { trips, activeTripId, activeGeometry, profile, loading } = useRailStore();
   const activeTrip = trips.find((t) => t.tripId === activeTripId) ?? trips[0] ?? null;
 
@@ -56,13 +58,22 @@ export default function HomePage() {
               alarm
             </span>
           </Link>
-          <Link
-            href={APP_ROUTES.PASSES}
-            aria-label="Open profile"
-            className="w-10 h-10 rounded-full overflow-hidden border border-light-outline-variant bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-headline text-label-md"
-          >
-            {profile?.initials ?? 'RS'}
-          </Link>
+          {authUser ? (
+            <Link
+              href={APP_ROUTES.PASSES}
+              aria-label="Open profile"
+              className="w-10 h-10 rounded-full overflow-hidden border border-light-outline-variant bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-headline text-label-md"
+            >
+              {authUser.initials}
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-95"
+            >
+              Sign In
+            </Link>
+          )}
         </div>
       </header>
 
@@ -73,7 +84,11 @@ export default function HomePage() {
         >
           <div className="relative flex-1 min-h-[430px] w-full bg-light-surface-container-low overflow-hidden flex flex-col">
             <IndiaRailMap
-              geometry={activeGeometry}
+              geometry={
+                activeGeometry && activeTrip && activeGeometry.trainNo === activeTrip.leg1.trainNo
+                  ? activeGeometry
+                  : null
+              }
               liveGpsCoords={gps.coords}
               signalMode={gps.signalMode}
             />

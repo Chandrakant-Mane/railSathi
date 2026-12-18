@@ -28,7 +28,7 @@ export function useAdaptiveGps(
   });
 
   useEffect(() => {
-    if (!tripId || typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       return;
     }
 
@@ -59,14 +59,16 @@ export function useAdaptiveGps(
             distanceToTargetKm: targetCoords ? Number(distKm.toFixed(1)) : null,
           });
 
-          void sensorAlarmService.queueOrSendTelemetry(tripId, {
-            lat,
-            lon,
-            speedKmh,
-            accuracyMeters,
-            capturedAtEpoch: Date.now(),
-            signalMode,
-          });
+          if (tripId) {
+            void sensorAlarmService.queueOrSendTelemetry(tripId, {
+              lat,
+              lon,
+              speedKmh,
+              accuracyMeters,
+              capturedAtEpoch: Date.now(),
+              signalMode,
+            });
+          }
         },
         () => {
           if (cancelled) return;

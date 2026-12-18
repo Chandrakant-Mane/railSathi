@@ -149,12 +149,14 @@ export const useRailStore = create<RailState>((set, get) => ({
 
   upsertPass: async (pass) => {
     const passes = await journeyClientService.upsertPass(pass);
-    set({ passes });
+    const notifications = await journeyClientService.getNotifications();
+    set({ passes, notifications });
   },
 
   deletePass: async (passId) => {
     const passes = await journeyClientService.deletePass(passId);
-    set({ passes });
+    const notifications = await journeyClientService.getNotifications();
+    set({ passes, notifications });
   },
 
   markAlertRead: async (alertId) => {

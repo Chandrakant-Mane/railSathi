@@ -4,9 +4,12 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AuthGuard } from '@/components/auth/AuthGuard';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { EditPassSheet } from '@/components/sheets/EditPassSheet';
 import type { TravelPass } from '@/schemas/railSchemas';
+import { useAuthStore } from '@/services/hooks/useAuthStore';
 import { useRailStore } from '@/services/hooks/useRailStore';
 import { journeyClientService } from '@/services/impl/JourneyClientServiceImpl';
 
@@ -19,6 +22,7 @@ function mapPassTypeLabel(rawType?: string | null, sourceType?: string | null): 
 }
 
 export default function PassesProfilePage() {
+  const { user: authUser, logout } = useAuthStore();
   const { profile, passes, upsertPass, deletePass } = useRailStore();
   const [editingPass, setEditingPass] = useState<TravelPass | null>(null);
   const [qrModalPass, setQrModalPass] = useState<TravelPass | null>(null);
@@ -52,9 +56,9 @@ export default function PassesProfilePage() {
         secondaryLabel: 'Valid Until',
         secondaryValue: validUntil,
         validUntil,
-        statusLabel: 'Review & Save',
+        statusLabel: 'Pending Save',
         statusTone: 'warning',
-        footerHint: 'Auto-extracted via OCR',
+        footerHint: 'Scanned pass',
         actionType: 'QR',
         remindOption: envConfig.passReminderOptions[0] ?? '3 days',
         autoExtracted: parsed.autoExtracted,
@@ -68,50 +72,67 @@ export default function PassesProfilePage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
-        <h1 className="font-headline text-headline-md text-light-on-surface">
-          Passes &amp; Profile
-        </h1>
-        {profile?.irctcLinked && (
-          <span
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
-          >
-            <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-              verified
+      <AppHeader
+        title="Passes & Profile"
+        rightSlot={
+          profile?.irctcLinked ? (
+            <span
+              role="status"
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
+            >
+              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                verified
+              </span>
+              <span>IRCTC Linked</span>
             </span>
-            <span>IRCTC Linked</span>
-          </span>
-        )}
-      </header>
+          ) : undefined
+        }
+      />
 
+      <AuthGuard>
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-xl">
         <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-md min-w-0">
             <div className="w-12 h-12 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 font-headline text-title-md">
-              {profile?.initials ?? 'RS'}
+              {authUser?.initials ?? profile?.initials ?? 'RS'}
             </div>
             <div className="flex flex-col gap-gutter-xs min-w-0">
               <h2 className="font-title text-title-md text-light-on-surface">
-                {profile?.fullName ?? 'Traveler'}
+                {authUser?.fullName ?? profile?.fullName ?? 'Traveler'}
               </h2>
               <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                {profile ? `${profile.maskedPhone} • ${profile.walletStatus}` : 'Loading profile…'}
+                {authUser ? `${authUser.phone || authUser.email}` : profile ? `${profile.maskedPhone} • ${profile.walletStatus}` : 'Loading profile…'}
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="px-gutter-md py-1.5 rounded-md border border-light-outline-variant font-label text-label-sm text-light-error hover:bg-light-error-container/40 shrink-0"
+          >
+            Sign Out
+          </button>
         </section>
 
         <section className="flex flex-col gap-gutter-md">
           <div className="flex items-center justify-between">
             <h2 className="font-headline text-headline-md text-light-on-surface">
-              Active Rail Passes
+              Rail Passes
             </h2>
             <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
-              {passes.length} {passes.length === 1 ? 'Pass' : 'Passes'}
+              {passes.length} saved
             </span>
           </div>
 
+          {passes.length === 0 && (
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg text-center">
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                No saved passes yet. Scan a season pass to track its expiry date.
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
           {passes.map((pass) => {
             const statusStyle =
               pass.statusTone === 'success'
@@ -201,6 +222,7 @@ export default function PassesProfilePage() {
               </article>
             );
           })}
+          </div>
         </section>
 
         <section className="flex flex-col gap-gutter-sm">
@@ -208,7 +230,7 @@ export default function PassesProfilePage() {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               document_scanner
             </span>
-            <span>{scanningPass ? 'Scanning Pass…' : 'Scan Monthly Pass (Photo / PDF)'}</span>
+            <span>{scanningPass ? 'Reading pass…' : 'Scan Season Pass'}</span>
             <input
               type="file"
               accept={envConfig.docAllowedMimeTypes.join(',')}
@@ -229,10 +251,11 @@ export default function PassesProfilePage() {
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               add
             </span>
-            <span>Upload Train Ticket (IRCTC / UTS)</span>
+            <span>Add Train Ticket</span>
           </Link>
         </section>
       </main>
+      </AuthGuard>
 
       {editingPass && (
         <EditPassSheet
