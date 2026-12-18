@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Tuple
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from ocr_service.config.app_config import AppConfig
@@ -36,7 +37,12 @@ class StorageUtil:
         self._config = config
         self._s3_client = None
         if not config.local_mode and config.s3_bucket_name:
-            self._s3_client = boto3.client("s3", region_name=config.aws_region)
+            self._s3_client = boto3.client(
+                "s3",
+                region_name=config.aws_region,
+                endpoint_url=f"https://s3.{config.aws_region}.amazonaws.com",
+                config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+            )
 
     def _resolve_local_path(self, s3_key: str) -> Path:
         base_dir = Path(self._config.local_upload_dir).resolve()
