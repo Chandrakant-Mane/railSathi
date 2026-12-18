@@ -47,43 +47,65 @@ export default function WakeUpAlarmPage() {
   }
 
   return (
-    <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col justify-between relative overflow-hidden">
-      <section
-        aria-label="Estimated train location map"
-        className="relative min-h-[55vh] w-full bg-light-surface-container-low overflow-hidden flex flex-col"
-      >
-        <IndiaRailMap
-          geometry={activeGeometry}
-          liveGpsCoords={gps.coords}
-          signalMode={sleepSession.signalMode}
-          uncertaintyKm={sleepSession.uncertaintyKm}
-          highlightStationCode={sleepSession.targetStationCode}
-        />
-
-        <div className="relative z-10 px-page-margin pt-gutter-lg flex justify-center pointer-events-none">
-          <div
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-amber-container text-light-on-amber-container border border-light-amber/40 shadow-md font-label text-label-sm"
-          >
-            <span>
-              {isDeadReckoning
-                ? '▲ GPS Weak · Dead-Reckoning Active'
-                : '● GPS Strong · Live Tracking'}
-            </span>
-          </div>
+    <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col">
+      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
+            bedtime
+          </span>
+          <h1 className="font-headline text-title-md text-light-on-surface truncate">
+            Sleep Guardian
+          </h1>
         </div>
-      </section>
+        <Link
+          href={APP_ROUTES.HOME}
+          aria-label="Back to home"
+          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
+        >
+          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+            arrow_back
+          </span>
+          <span>Back</span>
+        </Link>
+      </header>
 
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="alarm-sheet-title"
-        className="relative z-20 -mt-gutter-xl w-full bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant px-page-margin pt-gutter-md pb-gutter-xl shadow-lg flex flex-col gap-gutter-lg"
-      >
-        <div
-          className="w-10 h-1 rounded-full bg-light-surface-container-high mx-auto"
-          aria-hidden="true"
-        />
+      <main className="flex-1 px-page-margin py-gutter-md flex flex-col gap-gutter-md">
+        <section
+          aria-label="Estimated train location map"
+          className="relative h-[44vh] min-h-[280px] w-full rounded-xl border border-light-outline-variant bg-light-surface-container-low shadow-sm overflow-hidden flex flex-col"
+        >
+          <IndiaRailMap
+            geometry={activeGeometry}
+            liveGpsCoords={gps.coords}
+            signalMode={sleepSession.signalMode}
+            uncertaintyKm={sleepSession.uncertaintyKm}
+            highlightStationCode={sleepSession.targetStationCode}
+          />
+
+          <div className="relative z-10 px-gutter-md pt-gutter-md flex justify-center pointer-events-none">
+            <div
+              role="status"
+              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-amber-container text-light-on-amber-container border border-light-amber/40 shadow-md font-label text-label-sm"
+            >
+              <span>
+                {isDeadReckoning
+                  ? '▲ GPS Weak · Dead-Reckoning Active'
+                  : '● GPS Strong · Live Tracking'}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="alarm-sheet-title"
+          className="w-full bg-light-surface-container-lowest rounded-xl border border-light-outline-variant px-gutter-lg py-gutter-lg shadow-sm flex flex-col gap-gutter-lg"
+        >
+          <div
+            className="w-10 h-1 rounded-full bg-light-surface-container-high mx-auto"
+            aria-hidden="true"
+          />
 
         <header className="flex items-start justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-md min-w-0">
@@ -191,7 +213,8 @@ export default function WakeUpAlarmPage() {
             )}
           </p>
         </div>
-      </section>
+        </section>
+      </main>
     </div>
   );
 }
