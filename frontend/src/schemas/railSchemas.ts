@@ -71,17 +71,17 @@ export type Journey = z.infer<typeof JourneySchema>;
 
 export const ParsedTicketSchema = z.object({
   documentId: z.string().optional(),
-  sourceType: z.string().min(1),
+  sourceType: z.string().optional().default('IRCTC e-Ticket'),
   confidence: z.number().min(0).max(1),
   autoExtracted: z.boolean(),
-  trainNo: z.string().min(1),
-  trainName: z.string().min(1),
-  pnr: z.string().min(1),
+  trainNo: z.string().optional().default(''),
+  trainName: z.string().optional().default(''),
+  pnr: z.string().optional().default(''),
   platform: z.string().optional().default(''),
-  fromStation: z.string().min(1),
-  departureTime: z.string().min(1),
-  toStation: z.string().min(1),
-  arrivalTime: z.string().min(1),
+  fromStation: z.string().optional().default(''),
+  departureTime: z.string().optional().default(''),
+  toStation: z.string().optional().default(''),
+  arrivalTime: z.string().optional().default(''),
   hasConnectingLeg: z.boolean().optional().default(false),
   leg2TrainNo: z.string().optional().default(''),
   leg2TrainName: z.string().optional().default(''),
@@ -92,6 +92,18 @@ export const ParsedTicketSchema = z.object({
   leg2Platform: z.string().optional().default(''),
 });
 export type ParsedTicket = z.infer<typeof ParsedTicketSchema>;
+
+export const ParsedPassSchema = z.object({
+  documentId: z.string().optional(),
+  sourceType: z.string().optional().default('Monthly UTS Season'),
+  confidence: z.number().min(0).max(1),
+  autoExtracted: z.boolean(),
+  fromStation: z.string().optional().default(''),
+  toStation: z.string().optional().default(''),
+  expiryDate: z.string().nullable().optional(),
+  passType: z.string().nullable().optional(),
+});
+export type ParsedPass = z.infer<typeof ParsedPassSchema>;
 
 export const SleepSessionSchema = z.object({
   tripId: z.string().min(1),

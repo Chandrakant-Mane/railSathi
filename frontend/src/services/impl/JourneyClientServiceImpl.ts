@@ -10,6 +10,7 @@ import {
   JourneySchema,
   NextTrainsListSchema,
   NotificationTimelineSchema,
+  ParsedPassSchema,
   ParsedTicketSchema,
   ProfileSummarySchema,
   RouteGeometrySchema,
@@ -21,6 +22,7 @@ import {
   type Journey,
   type NextTrainsList,
   type NotificationTimeline,
+  type ParsedPass,
   type ParsedTicket,
   type ProfileSummary,
   type RiskLevel,
@@ -150,7 +152,9 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     return firstKey ? seed.geometries[firstKey] : null;
   }
 
-  public async scanTicketFile(file: File): Promise<ParsedTicket> {
+  private async uploadDocumentForPresign(
+    file: File,
+  ): Promise<{ documentId: string; s3Key: string }> {
     if (!envConfig.docAllowedMimeTypes.includes(file.type)) {
       throw new ApiClientError(
         `Unsupported file type (${file.type}). Allowed: ${envConfig.docAllowedMimeTypes.join(', ')}`,
@@ -166,25 +170,33 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       );
     }
 
+    const PresignSchema = z.object({
+      uploadUrl: z.string().url(),
+      documentId: z.string().min(1),
+      s3Key: z.string().min(1),
+    });
+    const presign = await ApiHttpClient.request(
+      ApiEndpoints.PRESIGNED_UPLOAD(),
+      PresignSchema,
+      {
+        method: 'POST',
+        body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
+      },
+    );
+    const putRes = await fetch(presign.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new ApiClientError('Failed to upload document binary', putRes.status, 'UPLOAD_FAILED');
+    }
+    return { documentId: presign.documentId, s3Key: presign.s3Key };
+  }
+
+  public async scanTicketFile(file: File): Promise<ParsedTicket> {
     if (ApiHttpClient.isBackendConfigured()) {
-      const PresignSchema = z.object({
-        uploadUrl: z.string().url(),
-        documentId: z.string().min(1),
-        s3Key: z.string().min(1),
-      });
-      const presign = await ApiHttpClient.request(
-        ApiEndpoints.PRESIGNED_UPLOAD(),
-        PresignSchema,
-        {
-          method: 'POST',
-          body: { fileName: file.name, mimeType: file.type, sizeBytes: file.size },
-        },
-      );
-      await fetch(presign.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
+      const presign = await this.uploadDocumentForPresign(file);
       return ApiHttpClient.request(ApiEndpoints.SCAN_TICKET(), ParsedTicketSchema, {
         method: 'POST',
         body: { documentId: presign.documentId, s3Key: presign.s3Key },
@@ -196,6 +208,31 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       throw new ApiClientError('Backend API URL is not configured', 503, 'API_UNCONFIGURED');
     }
     return { ...seed.sampleTicket };
+  }
+
+  public async scanPassFile(file: File): Promise<ParsedPass> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      const presign = await this.uploadDocumentForPresign(file);
+      return ApiHttpClient.request(ApiEndpoints.SCAN_PASS(), ParsedPassSchema, {
+        method: 'POST',
+        body: { documentId: presign.documentId, s3Key: presign.s3Key },
+      });
+    }
+
+    const seed = await this.fetchDemoSeed();
+    if (!seed) {
+      throw new ApiClientError('Backend API URL is not configured', 503, 'API_UNCONFIGURED');
+    }
+    const samplePass = seed.passes[0];
+    return {
+      sourceType: 'Monthly UTS Season',
+      confidence: 0.95,
+      autoExtracted: true,
+      fromStation: samplePass?.fromStation ?? 'THANE',
+      toStation: samplePass?.toStation ?? 'CSMT',
+      expiryDate: samplePass?.validUntil ?? new Date().toISOString().slice(0, 10),
+      passType: 'MONTHLY_UTS_SEASON',
+    };
   }
 
   public async getSampleTicket(): Promise<ParsedTicket> {

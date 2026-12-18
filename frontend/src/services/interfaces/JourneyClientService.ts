@@ -4,6 +4,7 @@ import type {
   Journey,
   NextTrainsList,
   NotificationTimeline,
+  ParsedPass,
   ParsedTicket,
   ProfileSummary,
   RouteGeometry,
@@ -19,6 +20,7 @@ export interface JourneyClientService {
   getTripById(tripId: string): Promise<Journey | null>;
   getRouteGeometry(trainNo: string): Promise<RouteGeometry | null>;
   scanTicketFile(file: File): Promise<ParsedTicket>;
+  scanPassFile(file: File): Promise<ParsedPass>;
   getSampleTicket(): Promise<ParsedTicket>;
   saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace): Promise<Journey>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;

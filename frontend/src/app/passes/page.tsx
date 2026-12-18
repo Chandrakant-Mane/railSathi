@@ -2,16 +2,69 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { EditPassSheet } from '@/components/sheets/EditPassSheet';
 import type { TravelPass } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
+import { journeyClientService } from '@/services/impl/JourneyClientServiceImpl';
+
+function mapPassTypeLabel(rawType?: string | null, sourceType?: string | null): string {
+  if (rawType === 'IRCTC_ETICKET') return 'IRCTC Reserved E-Ticket';
+  if (sourceType && sourceType.toLowerCase().includes('quarterly')) {
+    return 'Quarterly UTS Season';
+  }
+  return 'Monthly UTS Season';
+}
 
 export default function PassesProfilePage() {
   const { profile, passes, upsertPass, deletePass } = useRailStore();
   const [editingPass, setEditingPass] = useState<TravelPass | null>(null);
   const [qrModalPass, setQrModalPass] = useState<TravelPass | null>(null);
+  const [scanningPass, setScanningPass] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const handlePassUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setScanningPass(true);
+    setScanError(null);
+    try {
+      const parsed = await journeyClientService.scanPassFile(file);
+      const passTypeLabel = mapPassTypeLabel(parsed.passType, parsed.sourceType);
+      const validUntil = parsed.expiryDate ?? '';
+      const passId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `pass_${crypto.randomUUID().slice(0, 8)}`
+          : `pass_${Date.now()}`;
+
+      setEditingPass({
+        passId,
+        title: parsed.sourceType || passTypeLabel,
+        routeLabel: `${parsed.fromStation} ↔ ${parsed.toStation} • ${passTypeLabel}`,
+        fromStation: parsed.fromStation,
+        toStation: parsed.toStation,
+        passType: passTypeLabel,
+        passCodeLabel: 'Pass Type',
+        passCodeValue: passTypeLabel,
+        secondaryLabel: 'Valid Until',
+        secondaryValue: validUntil,
+        validUntil,
+        statusLabel: 'Review & Save',
+        statusTone: 'warning',
+        footerHint: 'Auto-extracted via OCR',
+        actionType: 'QR',
+        remindOption: envConfig.passReminderOptions[0] ?? '3 days',
+        autoExtracted: parsed.autoExtracted,
+      });
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : 'Could not scan pass');
+    } finally {
+      setScanningPass(false);
+    }
+  };
 
   return (
     <>
@@ -150,15 +203,33 @@ export default function PassesProfilePage() {
           })}
         </section>
 
-        <section>
+        <section className="flex flex-col gap-gutter-sm">
+          <label className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              document_scanner
+            </span>
+            <span>{scanningPass ? 'Scanning Pass…' : 'Scan Monthly Pass (Photo / PDF)'}</span>
+            <input
+              type="file"
+              accept={envConfig.docAllowedMimeTypes.join(',')}
+              onChange={handlePassUpload}
+              disabled={scanningPass}
+              className="sr-only"
+            />
+          </label>
+          {scanError && (
+            <p role="alert" className="font-body text-body-sm text-light-error text-center">
+              {scanError}
+            </p>
+          )}
           <Link
             href={APP_ROUTES.SCAN}
-            className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change"
+            className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change"
           >
             <span className="material-symbols-outlined text-title-md" aria-hidden="true">
               add
             </span>
-            <span>Add Rail Pass or Ticket</span>
+            <span>Upload Train Ticket (IRCTC / UTS)</span>
           </Link>
         </section>
       </main>
