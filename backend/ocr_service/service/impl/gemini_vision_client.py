@@ -64,11 +64,15 @@ class GeminiVisionClient(IVisionClient):
         prompt = build_extraction_prompt(document_kind)
         content_type = "document" if mime_type == "application/pdf" else "image"
 
+        media_part: dict = {"type": content_type, "mime_type": mime_type, "data": b64_data}
+        if content_type == "image":
+            media_part["resolution"] = "high"
+
         try:
             interaction = client.interactions.create(
                 model=self._config.gemini_model_id,
                 input=[
-                    {"type": content_type, "mime_type": mime_type, "data": b64_data},
+                    media_part,
                     {"type": "text", "text": prompt},
                 ],
                 response_format={

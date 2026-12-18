@@ -77,11 +77,25 @@ class OCRServiceImpl(IOCRService):
         image_bytes, mime_type = self._storage.fetch_object_bytes(s3_key)
         dto = self._run_vision_with_fallback(image_bytes, mime_type, document_kind)
 
-        if not dto.isValidTicket:
+        if document_kind == "PASS" and dto.passType in ("IRCTC_ETICKET", "UTS_TICKET"):
             raise AppException(
                 ErrorCodeEnum.NOT_A_TICKET,
-                "Uploaded image is not a valid train ticket or pass.",
+                "Uploaded image is a train ticket, not a season pass. Please upload it in Scan Ticket.",
             )
+
+        if document_kind == "TICKET" and dto.passType == "MONTHLY_UTS_SEASON":
+            raise AppException(
+                ErrorCodeEnum.NOT_A_TICKET,
+                "Uploaded image is a season pass, not a train ticket. Please upload it in Passes.",
+            )
+
+        if not dto.isValidTicket:
+            msg = (
+                "Uploaded image is not a valid railway pass."
+                if document_kind == "PASS"
+                else "Uploaded image is not a valid train ticket."
+            )
+            raise AppException(ErrorCodeEnum.NOT_A_TICKET, msg)
 
         dto.documentId = document_id
         return dto

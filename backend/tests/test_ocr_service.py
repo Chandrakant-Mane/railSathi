@@ -274,3 +274,66 @@ def test_pdf_ticket_upload_and_scan(tmp_path: Path) -> None:
     bedrock.extract_ticket_data.assert_called_once()
     assert bedrock.extract_ticket_data.call_args.kwargs["mime_type"] == "application/pdf"
 
+
+def test_ticket_rejected_on_pass_endpoint_and_pass_rejected_on_ticket_endpoint(
+    local_config: AppConfig,
+) -> None:
+    bedrock = MagicMock()
+    bedrock.extract_ticket_data.return_value = ExtractedTicketDTO(
+        isValidTicket=True,
+        sourceType="IRCTC e-Ticket",
+        confidence=0.95,
+        autoExtracted=True,
+        trainNo="22223",
+        trainName="SNSI VANDEBHARAT",
+        pnr="8253029419",
+        fromStation="THANE",
+        departureTime="06:51",
+        toStation="NASHIK ROAD",
+        arrivalTime="08:57",
+        passType="IRCTC_ETICKET",
+    )
+    client = _make_client(local_config, bedrock, MagicMock())
+
+    presign = client.post(
+        "/api/v1/documents/presigned-urls",
+        json={"fileName": "ticket.pdf", "mimeType": "application/pdf", "sizeBytes": 128},
+    ).json()
+    client.put(
+        f"/api/v1/documents/local-upload/{presign['s3Key']}",
+        content=b"%PDF-1.4 ticket",
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    pass_scan = client.post(
+        "/api/v1/documents/passes/scan",
+        json={"documentId": presign["documentId"], "s3Key": presign["s3Key"]},
+    )
+    assert pass_scan.status_code == 422
+    assert pass_scan.json()["errorCode"] == "NOT_A_TICKET"
+    assert "not a season pass" in pass_scan.json()["message"]
+
+    bedrock.extract_ticket_data.return_value = ExtractedTicketDTO(
+        isValidTicket=True,
+        sourceType="Monthly UTS Season Pass",
+        confidence=0.92,
+        autoExtracted=True,
+        trainNo="LOCAL",
+        trainName="Central Line",
+        pnr="UTS-PASS",
+        fromStation="KANJUR MARG",
+        departureTime="08:00",
+        toStation="KURLA JN.",
+        arrivalTime="08:20",
+        expiryDate="2026-12-21",
+        passType="MONTHLY_UTS_SEASON",
+    )
+    ticket_scan = client.post(
+        "/api/v1/documents/tickets/scan",
+        json={"documentId": presign["documentId"], "s3Key": presign["s3Key"]},
+    )
+    assert ticket_scan.status_code == 422
+    assert ticket_scan.json()["errorCode"] == "NOT_A_TICKET"
+    assert "not a train ticket" in ticket_scan.json()["message"]
+
+

@@ -48,20 +48,38 @@ EXTRACTION_JSON_SCHEMA: Dict[str, Any] = {
 
 
 def build_extraction_prompt(document_kind: str = "TICKET") -> str:
-    """Build deterministic extraction + guardrail prompt for Indian Railway tickets/passes."""
+    """Build deterministic extraction + strict mode guardrail prompt for tickets vs passes."""
+    if document_kind == "PASS":
+        mode_rule = (
+            "1. Strict Input Guardrail (PASS MODE): Set isValidTicket=true ONLY if the image is a "
+            "railway Season / Monthly / Quarterly Pass (e.g., UTS Monthly Season Ticket, MST, QST). "
+            "Set isValidTicket=false if it is a single-journey ticket (IRCTC e-ticket with PNR, "
+            "single UTS journey ticket, platform ticket), OR a selfie, meme, blank image, or non-railway document."
+        )
+    else:
+        mode_rule = (
+            "1. Strict Input Guardrail (TICKET MODE): Set isValidTicket=true ONLY if the image is a "
+            "single-journey or reserved railway ticket (IRCTC e-ticket, UTS journey ticket, PRS counter ticket). "
+            "Set isValidTicket=false if it is a Monthly/Quarterly Season Pass (MST/QST), "
+            "OR a selfie, meme, blank image, or non-railway document."
+        )
+
     return (
         f"You are an OCR & validation assistant for Indian Railways documents (mode: {document_kind}).\n"
         "Inspect the image carefully and return ONLY a valid JSON object matching the schema.\n"
         "Rules:\n"
-        "1. Input Guardrail: Set isValidTicket=false if the image is NOT a genuine railway ticket "
-        "(IRCTC e-ticket, UTS ticket, PRS counter ticket) or railway season/monthly pass "
-        "(e.g., reject selfies, memes, landscapes, random receipts, or non-railway documents).\n"
+        f"{mode_rule}\n"
         "2. Privacy Guardrail: Never include passenger names, ages, genders, phone numbers, or IDs.\n"
         "3. Extract trainNo (5-digit string if visible, else 'LOCAL' for suburban/UTS or 'N/A'), "
         "trainName, pnr (10-digit string if visible, else 'UTS-PASS' or 'N/A'), platform, "
-        "fromStation, departureTime (e.g. '08:15' or ISO/IST time), toStation, arrivalTime.\n"
+        "fromStation, departureTime (e.g. '08:15' or ISO/IST time), toStation, arrivalTime. "
+        "For dot-matrix UTS passes/tickets, cross-check any Hindi/Marathi Devanagari station line above "
+        "the English line for exact spelling.\n"
         "4. If a connecting second train leg is shown, set hasConnectingLeg=true and populate leg2* fields.\n"
-        "5. For monthly/season passes, extract expiryDate in YYYY-MM-DD format and passType='MONTHLY_UTS_SEASON'.\n"
+        "5. For monthly/quarterly season passes, extract expiryDate in YYYY-MM-DD format, passType='MONTHLY_UTS_SEASON', "
+        "and set sourceType to 'Quarterly UTS Season' if the pass says QUARTERLY, else 'Monthly UTS Season'. "
+        "For IRCTC e-tickets set passType='IRCTC_ETICKET'; for single UTS tickets set passType='UTS_TICKET'. "
+        "If the image is NOT a railway ticket or pass at all (e.g. selfie, meme, random image), set passType=null and confidence<=0.3.\n"
         "6. Set confidence between 0.0 and 1.0 (use <=0.5 if blurry/partially unreadable)."
     )
 
@@ -95,6 +113,7 @@ def parse_vision_response(raw_text: str) -> ExtractedTicketDTO:
             isValidTicket=False,
             confidence=confidence,
             autoExtracted=False,
+            passType=(data.get("passType") or None) if confidence >= 0.7 else None,
         )
 
     return ExtractedTicketDTO(
