@@ -29,6 +29,7 @@ interface RailState {
   setActiveTripId: (tripId: string) => Promise<void>;
   setDraftTicket: (ticket: ParsedTicket | null) => void;
   saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
+  deleteTrip: (tripId: string) => Promise<void>;
   applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
   acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
   tickSleepEscalation: (tripId: string) => Promise<void>;
@@ -94,14 +95,31 @@ export const useRailStore = create<RailState>((set, get) => ({
     set({ activeTripId: trip.tripId, activeGeometry: geom });
   },
 
-  setDraftTicket: (ticket) => set({ draftTicket: ticket }),
+  setDraftTicket: (ticket) => {
+    if (typeof window !== 'undefined') {
+      if (ticket) {
+        window.sessionStorage.setItem('railsathi_draft_ticket', JSON.stringify(ticket));
+      } else {
+        window.sessionStorage.removeItem('railsathi_draft_ticket');
+      }
+    }
+    set({ draftTicket: ticket });
+  },
 
   saveDraftTicket: async (ticket) => {
     const saved = await journeyClientService.saveParsedTicketAsJourney(ticket);
     const trips = await journeyClientService.getTrips();
     const geom = await journeyClientService.getRouteGeometry(saved.leg1.trainNo);
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('railsathi_draft_ticket');
+    }
     set({ trips, activeTripId: saved.tripId, activeGeometry: geom, draftTicket: null });
     return saved;
+  },
+
+  deleteTrip: async (tripId) => {
+    const trips = await journeyClientService.deleteTrip(tripId);
+    set({ trips });
   },
 
   applyDemoDelay: async (tripId, delayMin) => {

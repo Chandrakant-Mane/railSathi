@@ -2,6 +2,10 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from journey_gps_service.controller.trip_controller import router as trip_router
+from journey_gps_service.exception.global_exception_handler import (
+    register_exception_handlers as register_trip_exceptions,
+)
 from ocr_service.config.app_config import get_config as get_ocr_config
 from ocr_service.controller.ocr_controller import router as ocr_router
 from ocr_service.exception.global_exception_handler import (
@@ -36,14 +40,16 @@ def create_integrated_app() -> FastAPI:
 
     register_ocr_exceptions(app)
     register_pass_exceptions(app)
+    register_trip_exceptions(app)
     app.include_router(ocr_router)
     app.include_router(pass_router)
+    app.include_router(trip_router)
 
     @app.get("/health", tags=["Health"])
     def health_check() -> dict:
         return {
             "status": "ok",
-            "services": ["ocr_service", "pass_vault_service"],
+            "services": ["ocr_service", "pass_vault_service", "journey_gps_service"],
             "localMode": config.local_mode,
         }
 

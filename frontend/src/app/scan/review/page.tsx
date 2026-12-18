@@ -163,6 +163,18 @@ export default function ParsedTicketReviewPage() {
       setForm(draftTicket);
       return;
     }
+    if (saving || form) return;
+    if (typeof window !== 'undefined') {
+      const savedDraft = window.sessionStorage.getItem('railsathi_draft_ticket');
+      if (savedDraft) {
+        try {
+          setForm(JSON.parse(savedDraft) as ParsedTicket);
+          return;
+        } catch {
+          // ignore malformed draft
+        }
+      }
+    }
     void journeyClientService
       .getSampleTicket()
       .then((sample) => setForm(sample))

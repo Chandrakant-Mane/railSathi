@@ -23,6 +23,7 @@ export interface JourneyClientService {
   scanPassFile(file: File): Promise<ParsedPass>;
   getSampleTicket(): Promise<ParsedTicket>;
   saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace): Promise<Journey>;
+  deleteTrip(tripId: string): Promise<Journey[]>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;

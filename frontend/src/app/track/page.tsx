@@ -9,8 +9,9 @@ import { useRailStore } from '@/services/hooks/useRailStore';
 
 export default function TrackJourneysPage() {
   const router = useRouter();
-  const { trips, loading } = useRailStore();
+  const { trips, loading, deleteTrip } = useRailStore();
   const [dropoffAddress, setDropoffAddress] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const handleBookCab = () => {
     const query = dropoffAddress.trim()
@@ -54,54 +55,75 @@ export default function TrackJourneysPage() {
                 : 'text-light-emerald';
 
             return (
-              <Link
+              <article
                 key={trip.tripId}
-                href={APP_ROUTES.TRACK_DETAIL(trip.tripId)}
                 className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md hover:border-light-primary transition-colors duration-state-change ease-state-change"
               >
-                <header className="flex items-start justify-between gap-gutter-sm">
-                  <div className="flex flex-col gap-gutter-xs">
-                    <h2 className="font-title text-title-md text-light-on-surface">{trip.title}</h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      {trip.corridorSummary}
-                    </p>
-                  </div>
-                  <span
-                    role="status"
-                    className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${badgeClass}`}
-                  >
-                    {trip.riskLabel}
-                  </span>
-                </header>
+                <Link href={APP_ROUTES.TRACK_DETAIL(trip.tripId)} className="flex flex-col gap-gutter-md">
+                  <header className="flex items-start justify-between gap-gutter-sm">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <h2 className="font-title text-title-md text-light-on-surface">{trip.title}</h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        {trip.corridorSummary}
+                      </p>
+                    </div>
+                    <span
+                      role="status"
+                      className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${badgeClass}`}
+                    >
+                      {trip.riskLabel}
+                    </span>
+                  </header>
 
-                <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
-                  <div className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Live Delay
-                    </span>
-                    <span className={`font-mono text-mono-sm tabular-nums ${delayTextClass}`}>
-                      {trip.leg1.statusLabel}
-                    </span>
+                  <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        Live Delay
+                      </span>
+                      <span className={`font-mono text-mono-sm tabular-nums ${delayTextClass}`}>
+                        {trip.leg1.statusLabel}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        Transfer Buffer
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                        {trip.transferBufferMin}m at {trip.transferStation}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      Transfer Buffer
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {trip.transferBufferMin}m at {trip.transferStation}
-                    </span>
-                  </div>
-                </div>
+                </Link>
 
-                <div className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant">
+                <div className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant gap-gutter-sm">
                   <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
                     PNR {trip.pnr}
                   </span>
-                  <span className="font-label text-label-md text-light-primary">
-                    Track Closely →
-                  </span>
+                  <div className="flex items-center gap-gutter-md">
+                    <button
+                      type="button"
+                      disabled={deletingId === trip.tripId}
+                      onClick={async () => {
+                        setDeletingId(trip.tripId);
+                        try {
+                          await deleteTrip(trip.tripId);
+                        } finally {
+                          setDeletingId(null);
+                        }
+                      }}
+                      className="font-label text-label-md text-light-error hover:underline disabled:opacity-50"
+                    >
+                      {deletingId === trip.tripId ? 'Deleting…' : 'Delete'}
+                    </button>
+                    <Link
+                      href={APP_ROUTES.TRACK_DETAIL(trip.tripId)}
+                      className="font-label text-label-md text-light-primary hover:underline"
+                    >
+                      Track Closely →
+                    </Link>
+                  </div>
                 </div>
-              </Link>
+              </article>
             );
           })}
         </section>
