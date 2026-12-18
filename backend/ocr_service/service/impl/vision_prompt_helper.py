@@ -70,11 +70,12 @@ def build_extraction_prompt(document_kind: str = "TICKET") -> str:
         "Rules:\n"
         f"{mode_rule}\n"
         "2. Privacy Guardrail: Never include passenger names, ages, genders, phone numbers, or IDs.\n"
-        "3. Extract trainNo (5-digit string if visible, else 'LOCAL' for suburban/UTS or 'N/A'), "
-        "trainName, pnr (10-digit string if visible, else 'UTS-PASS' or 'N/A'), platform, "
-        "fromStation, departureTime (e.g. '08:15' or ISO/IST time), toStation, arrivalTime. "
+        "3. Extract trainNo (5-digit string if clearly visible), trainName, pnr (10-digit string if clearly visible), "
+        "platform, fromStation, departureTime, toStation, arrivalTime. "
         "For dot-matrix UTS passes/tickets, cross-check any Hindi/Marathi Devanagari station line above "
-        "the English line for exact spelling.\n"
+        "the English line for exact spelling. "
+        "IMPORTANT: If any field is blurry, unreadable, or not printed on the document, return an empty string \"\" "
+        "(or null for expiryDate). Do NOT guess or fill placeholder values like 'N/A'.\n"
         "4. If a connecting second train leg is shown, set hasConnectingLeg=true and populate leg2* fields.\n"
         "5. For monthly/quarterly season passes, extract expiryDate in YYYY-MM-DD format, passType='MONTHLY_UTS_SEASON', "
         "and set sourceType to 'Quarterly UTS Season' if the pass says QUARTERLY, else 'Monthly UTS Season'. "
@@ -92,11 +93,13 @@ def _strip_code_fences(raw_text: str) -> str:
     return cleaned
 
 
-def _non_empty(value: Any, fallback: str) -> str:
+def _clean_str(value: Any) -> str:
     if value is None:
-        return fallback
+        return ""
     text = str(value).strip()
-    return text if text else fallback
+    if text.upper() in ("N/A", "NA", "NONE", "NULL", "UNKNOWN"):
+        return ""
+    return text
 
 
 def parse_vision_response(raw_text: str) -> ExtractedTicketDTO:
@@ -118,25 +121,25 @@ def parse_vision_response(raw_text: str) -> ExtractedTicketDTO:
 
     return ExtractedTicketDTO(
         isValidTicket=True,
-        sourceType=_non_empty(data.get("sourceType"), "IRCTC e-Ticket"),
+        sourceType=_clean_str(data.get("sourceType")) or "IRCTC e-Ticket",
         confidence=confidence,
         autoExtracted=True,
-        trainNo=_non_empty(data.get("trainNo"), "N/A"),
-        trainName=_non_empty(data.get("trainName"), "Indian Railways"),
-        pnr=_non_empty(data.get("pnr"), "N/A"),
-        platform=str(data.get("platform") or "").strip(),
-        fromStation=_non_empty(data.get("fromStation"), "N/A"),
-        departureTime=_non_empty(data.get("departureTime"), "N/A"),
-        toStation=_non_empty(data.get("toStation"), "N/A"),
-        arrivalTime=_non_empty(data.get("arrivalTime"), "N/A"),
+        trainNo=_clean_str(data.get("trainNo")),
+        trainName=_clean_str(data.get("trainName")),
+        pnr=_clean_str(data.get("pnr")),
+        platform=_clean_str(data.get("platform")),
+        fromStation=_clean_str(data.get("fromStation")),
+        departureTime=_clean_str(data.get("departureTime")),
+        toStation=_clean_str(data.get("toStation")),
+        arrivalTime=_clean_str(data.get("arrivalTime")),
         hasConnectingLeg=bool(data.get("hasConnectingLeg", False)),
-        leg2TrainNo=str(data.get("leg2TrainNo") or "").strip(),
-        leg2TrainName=str(data.get("leg2TrainName") or "").strip(),
-        leg2FromStation=str(data.get("leg2FromStation") or "").strip(),
-        leg2DepartureTime=str(data.get("leg2DepartureTime") or "").strip(),
-        leg2ToStation=str(data.get("leg2ToStation") or "").strip(),
-        leg2ArrivalTime=str(data.get("leg2ArrivalTime") or "").strip(),
-        leg2Platform=str(data.get("leg2Platform") or "").strip(),
+        leg2TrainNo=_clean_str(data.get("leg2TrainNo")),
+        leg2TrainName=_clean_str(data.get("leg2TrainName")),
+        leg2FromStation=_clean_str(data.get("leg2FromStation")),
+        leg2DepartureTime=_clean_str(data.get("leg2DepartureTime")),
+        leg2ToStation=_clean_str(data.get("leg2ToStation")),
+        leg2ArrivalTime=_clean_str(data.get("leg2ArrivalTime")),
+        leg2Platform=_clean_str(data.get("leg2Platform")),
         expiryDate=data.get("expiryDate") or None,
         passType=data.get("passType") or None,
     )

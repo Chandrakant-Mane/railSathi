@@ -224,6 +224,28 @@ def test_parse_vision_response_handles_code_fences() -> None:
     assert dto.pnr == "1234567890"
 
 
+def test_unclear_fields_left_blank_not_forced() -> None:
+    raw = json.dumps({
+        "isValidTicket": True,
+        "sourceType": "IRCTC e-Ticket",
+        "confidence": 0.45,
+        "trainNo": "N/A",
+        "trainName": "",
+        "pnr": None,
+        "fromStation": "CSMT",
+        "departureTime": "N/A",
+        "toStation": "",
+        "arrivalTime": "",
+    })
+    dto = parse_vision_response(raw)
+    assert dto.isValidTicket is True
+    assert dto.trainNo == ""
+    assert dto.trainName == ""
+    assert dto.pnr == ""
+    assert dto.fromStation == "CSMT"
+    assert dto.departureTime == ""
+
+
 def test_pdf_ticket_upload_and_scan(tmp_path: Path) -> None:
     cfg = AppConfig(
         app_env="local",
