@@ -100,6 +100,7 @@ def request_otp(body: RequestOtpReq) -> RequestOtpRes:
     full_name = (body.fullName or "RailSathi Commuter").strip()
 
     if _cognito_enabled():
+        user_pool_id = os.getenv("COGNITO_USER_POOL_ID", "").strip()
         client_id = os.getenv("COGNITO_CLIENT_ID", "").strip()
         region = os.getenv("AWS_REGION", "ap-south-1")
         cognito = boto3.client("cognito-idp", region_name=region)
@@ -121,6 +122,21 @@ def request_otp(body: RequestOtpReq) -> RequestOtpRes:
             except ClientError as exc:
                 if exc.response.get("Error", {}).get("Code") != "UsernameExistsException":
                     raise
+
+            # Ensure new/unconfirmed user is confirmed with verified email so EMAIL_OTP works on first login
+            try:
+                cognito.admin_confirm_sign_up(UserPoolId=user_pool_id, Username=email)
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") != "NotAuthorizedException":
+                    logger.debug("admin_confirm_sign_up note: %s", exc)
+            try:
+                cognito.admin_update_user_attributes(
+                    UserPoolId=user_pool_id,
+                    Username=email,
+                    UserAttributes=[{"Name": "email_verified", "Value": "true"}],
+                )
+            except ClientError as exc:
+                logger.debug("admin_update_user_attributes note: %s", exc)
 
             auth_resp = cognito.initiate_auth(
                 ClientId=client_id,

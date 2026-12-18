@@ -23,10 +23,8 @@ Parameters:
     Default: "08:00"
   CognitoUserPoolId:
     Type: String
-    Default: ""
   CognitoClientId:
     Type: String
-    Default: ""
 
 Resources:
   RailSathiHttpApi:
@@ -34,8 +32,56 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins: ["*"]
-        AllowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id"]
+        AllowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id", "X-User-Id"]
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}"
+              audience:
+                - !Ref CognitoClientId
+            IdentitySource: "$request.header.Authorization"
+
+  # --- Service 0: Auth Service (Cognito Email OTP - $0.00) ---
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: auth_service.app.handler
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          APP_ENV: prod
+          LOCAL_MODE: "false"
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminConfirmSignUp
+                - cognito-idp:AdminUpdateUserAttributes
+              Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
+      Events:
+        RequestOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/request
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        VerifyOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/verify
+            Method: POST
+            Auth:
+              Authorizer: NONE
 
   # --- Service 1: OCR Extraction Service (LLD 1) ---
   TicketUploadBucket:
@@ -202,12 +248,92 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/passes/{passId}
             Method: DELETE
+        ListNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/notifications
+            Method: GET
+        MarkNotificationsRead:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/notifications/read
+            Method: PATCH
         HealthCheck:
           Type: HttpApi
           Properties:
             ApiId: !Ref RailSathiHttpApi
             Path: /health
             Method: GET
+            Auth:
+              Authorizer: NONE
+
+  # --- Service 3: Journey & Trip Service (LLD 3) ---
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: tripId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: tripId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  JourneyGpsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: journey_gps_service.app.handler
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          APP_ENV: prod
+          LOCAL_MODE: "false"
+          DYNAMODB_TRIPS_TABLE: !Ref TripsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+      Events:
+        ListTrips:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips
+            Method: GET
+        CreateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips
+            Method: POST
+        GetTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}
+            Method: GET
+        DeleteTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}
+            Method: DELETE
+        DeleteTripLeg:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}/legs/{legNumber}
+            Method: DELETE
 
 Outputs:
   ApiEndpoint:

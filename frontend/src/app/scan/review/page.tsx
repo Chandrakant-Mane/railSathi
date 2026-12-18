@@ -112,11 +112,145 @@ function formatSourceLabel(raw?: string): string {
   return raw?.trim() || 'Ticket';
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function monthIndexFromName(mon: string): number {
+  const norm = mon.trim().slice(0, 3).toLowerCase();
+  return MONTH_NAMES.findIndex((m) => m.toLowerCase() === norm);
+}
+
+function splitRailwayDateTime(raw: string): { dateIso: string; timeStr: string } {
+  const text = raw.trim().replace(/\bSept\b/i, 'Sep');
+  if (!text) return { dateIso: '', timeStr: '' };
+
+  const timeOnly = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (timeOnly) {
+    return {
+      dateIso: '',
+      timeStr: `${timeOnly[1].padStart(2, '0')}:${timeOnly[2]}`,
+    };
+  }
+
+  const timeFirst = /^(\d{1,2}):(\d{2})\s+(\d{1,2})-([A-Za-z]{3,9})-(\d{4})$/.exec(text);
+  if (timeFirst) {
+    const mIdx = monthIndexFromName(timeFirst[4]);
+    if (mIdx >= 0) {
+      return {
+        timeStr: `${timeFirst[1].padStart(2, '0')}:${timeFirst[2]}`,
+        dateIso: `${timeFirst[5]}-${String(mIdx + 1).padStart(2, '0')}-${timeFirst[3].padStart(2, '0')}`,
+      };
+    }
+  }
+
+  const dmyFirst = /^(\d{1,2})-([A-Za-z]{3,9})-(\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/.exec(text);
+  if (dmyFirst) {
+    const mIdx = monthIndexFromName(dmyFirst[2]);
+    if (mIdx >= 0) {
+      return {
+        dateIso: `${dmyFirst[3]}-${String(mIdx + 1).padStart(2, '0')}-${dmyFirst[1].padStart(2, '0')}`,
+        timeStr: dmyFirst[4] ? `${dmyFirst[4].padStart(2, '0')}:${dmyFirst[5]}` : '',
+      };
+    }
+  }
+
+  const isoOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (isoOnly) {
+    return { dateIso: text, timeStr: '' };
+  }
+
+  return { dateIso: '', timeStr: '' };
+}
+
+function formatRailwayDateTime(dateIso: string, timeStr: string): string {
+  const datePart = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso);
+    if (!m) return '';
+    const mon = MONTH_NAMES[Number(m[2]) - 1];
+    return mon ? `${m[3]}-${mon}-${m[1]}` : '';
+  })();
+
+  if (timeStr && datePart) return `${timeStr} ${datePart}`;
+  if (datePart) return datePart;
+  if (timeStr) return timeStr;
+  return '';
+}
+
+function RailwayDateTimeField({
+  label,
+  value,
+  onChange,
+  required = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  required?: boolean;
+}) {
+  const { dateIso, timeStr } = splitRailwayDateTime(value);
+
+  return (
+    <div className="flex flex-col gap-gutter-xs col-span-2 sm:col-span-1">
+      <div className="flex items-center justify-between gap-gutter-xs">
+        <span className="font-label text-label-md text-light-on-surface-variant">
+          {label}
+        </span>
+        {value.trim() && (
+          <span className="font-mono text-[11px] text-light-primary tabular-nums">
+            {value}
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-gutter-xs">
+        <label className="relative flex items-center">
+          <span
+            className="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 pointer-events-none"
+            aria-hidden="true"
+          >
+            schedule
+          </span>
+          <input
+            type="time"
+            aria-label={`${label} time`}
+            value={timeStr}
+            required={required}
+            onChange={(e) => onChange(formatRailwayDateTime(dateIso, e.target.value))}
+            className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-8 pr-2 py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+          />
+        </label>
+        <label className="relative flex items-center">
+          <span
+            className="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 pointer-events-none"
+            aria-hidden="true"
+          >
+            calendar_today
+          </span>
+          <input
+            type="date"
+            aria-label={`${label} date`}
+            value={dateIso}
+            required={required}
+            onChange={(e) => onChange(formatRailwayDateTime(e.target.value, timeStr))}
+            className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-8 pr-2 py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 function getLegErrors(form: ParsedTicket): Record<number, string> {
   const errors: Record<number, string> = {};
+  if (
+    form.fromStation.trim() &&
+    form.toStation.trim() &&
+    form.fromStation.trim().toUpperCase() === form.toStation.trim().toUpperCase()
+  ) {
+    errors[0] = 'From Station and To Station cannot be the same.';
+  }
+
   const leg1Dep = parseRailwayDateTime(form.departureTime);
   const leg1Arr = parseRailwayDateTime(form.arrivalTime);
-  if (!isAfter(leg1Arr, leg1Dep)) {
+  if (!errors[0] && !isAfter(leg1Arr, leg1Dep)) {
     errors[0] = 'Arrival time must be after departure time.';
   }
 
@@ -136,6 +270,15 @@ function getLegErrors(form: ParsedTicket): Record<number, string> {
     const legIdx = i + 1;
     const legNum = i + 2;
     const leg = extraLegs[i];
+
+    if (
+      (leg.fromStation ?? '').trim() &&
+      (leg.toStation ?? '').trim() &&
+      (leg.fromStation ?? '').trim().toUpperCase() === (leg.toStation ?? '').trim().toUpperCase()
+    ) {
+      errors[legIdx] = `Train ${legNum} origin and destination cannot be the same.`;
+      continue;
+    }
 
     const dupIdx = allLegs.slice(0, legIdx).findIndex((prev) => isSameTicket(prev, leg));
     if (dupIdx !== -1) {
@@ -299,6 +442,26 @@ export default function ParsedTicketReviewPage() {
       setErrorMsg('Train number, origin, and destination are required.');
       return;
     }
+    const dep1 = splitRailwayDateTime(form.departureTime);
+    const arr1 = splitRailwayDateTime(form.arrivalTime);
+    if (!dep1.dateIso || !dep1.timeStr || !arr1.dateIso || !arr1.timeStr) {
+      setErrorMsg('Please select both time and date for Train 1 departure and arrival.');
+      return;
+    }
+    for (let i = 0; i < connectingLegs.length; i++) {
+      const leg = connectingLegs[i];
+      const legNum = i + 2;
+      if (!(leg.trainNo ?? '').trim() || !(leg.fromStation ?? '').trim() || !(leg.toStation ?? '').trim()) {
+        setErrorMsg(`Train ${legNum} number, origin, and destination are required.`);
+        return;
+      }
+      const d = splitRailwayDateTime(leg.departureTime ?? '');
+      const a = splitRailwayDateTime(leg.arrivalTime ?? '');
+      if (!d.dateIso || !d.timeStr || !a.dateIso || !a.timeStr) {
+        setErrorMsg(`Please select both time and date for Train ${legNum} departure and arrival.`);
+        return;
+      }
+    }
     if (firstLegError) {
       setErrorMsg(firstLegError);
       return;
@@ -421,20 +584,14 @@ export default function ParsedTicketReviewPage() {
                 />
               </label>
 
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface-variant">
-                  Departure
-                </span>
-                <input
-                  type="text"
-                  value={form.departureTime}
-                  onChange={(e) => updateField('departureTime', e.target.value)}
-                  required
-                  className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-                />
-              </label>
+              <RailwayDateTimeField
+                label="Departure"
+                value={form.departureTime}
+                onChange={(val) => updateField('departureTime', val)}
+                required
+              />
 
-              <label className="flex flex-col gap-gutter-xs">
+              <label className="flex flex-col gap-gutter-xs col-span-2 sm:col-span-1">
                 <span className="font-label text-label-md text-light-on-surface-variant">
                   To Station
                 </span>
@@ -447,18 +604,12 @@ export default function ParsedTicketReviewPage() {
                 />
               </label>
 
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface-variant">
-                  Arrival
-                </span>
-                <input
-                  type="text"
-                  value={form.arrivalTime}
-                  onChange={(e) => updateField('arrivalTime', e.target.value)}
-                  required
-                  className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-                />
-              </label>
+              <RailwayDateTimeField
+                label="Arrival"
+                value={form.arrivalTime}
+                onChange={(val) => updateField('arrivalTime', val)}
+                required
+              />
             </div>
           </section>
 
@@ -541,19 +692,14 @@ export default function ParsedTicketReviewPage() {
                   />
                 </label>
 
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md text-light-on-surface-variant">
-                    Departure
-                  </span>
-                  <input
-                    type="text"
-                    value={leg.departureTime ?? ''}
-                    onChange={(e) => updateConnectingLegField(idx, 'departureTime', e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:outline-none"
-                  />
-                </label>
+                <RailwayDateTimeField
+                  label="Departure"
+                  value={leg.departureTime ?? ''}
+                  onChange={(val) => updateConnectingLegField(idx, 'departureTime', val)}
+                  required
+                />
 
-                <label className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-gutter-xs col-span-2 sm:col-span-1">
                   <span className="font-label text-label-md text-light-on-surface-variant">
                     To Station
                   </span>
@@ -565,17 +711,12 @@ export default function ParsedTicketReviewPage() {
                   />
                 </label>
 
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md text-light-on-surface-variant">
-                    Arrival
-                  </span>
-                  <input
-                    type="text"
-                    value={leg.arrivalTime ?? ''}
-                    onChange={(e) => updateConnectingLegField(idx, 'arrivalTime', e.target.value)}
-                    className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:outline-none"
-                  />
-                </label>
+                <RailwayDateTimeField
+                  label="Arrival"
+                  value={leg.arrivalTime ?? ''}
+                  onChange={(val) => updateConnectingLegField(idx, 'arrivalTime', val)}
+                  required
+                />
 
                 <label className="flex flex-col gap-gutter-xs col-span-2">
                   <span className="font-label text-label-md text-light-on-surface-variant">

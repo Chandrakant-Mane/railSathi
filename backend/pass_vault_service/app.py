@@ -4,7 +4,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from mangum import Mangum
 
 from pass_vault_service.config.aws_config import get_config
-from pass_vault_service.controller.pass_controller import router as pass_router
+from pass_vault_service.controller.pass_controller import (
+    notifications_router,
+    router as pass_router,
+)
 from pass_vault_service.exception.global_exception_handler import (
     register_exception_handlers,
 )
@@ -33,6 +36,7 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(pass_router)
+    app.include_router(notifications_router)
 
     @app.get("/health", tags=["Health"])
     def health_check() -> dict:
