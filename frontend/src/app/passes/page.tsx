@@ -10,8 +10,11 @@ import type { TravelPass } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
 import { journeyClientService } from '@/services/impl/JourneyClientServiceImpl';
 
-function mapPassTypeLabel(rawType?: string | null): string {
+function mapPassTypeLabel(rawType?: string | null, sourceType?: string | null): string {
   if (rawType === 'IRCTC_ETICKET') return 'IRCTC Reserved E-Ticket';
+  if (sourceType && sourceType.toLowerCase().includes('quarterly')) {
+    return 'Quarterly UTS Season';
+  }
   return 'Monthly UTS Season';
 }
 
@@ -30,8 +33,8 @@ export default function PassesProfilePage() {
     setScanError(null);
     try {
       const parsed = await journeyClientService.scanPassFile(file);
-      const passTypeLabel = mapPassTypeLabel(parsed.passType);
-      const validUntil = parsed.expiryDate || new Date().toISOString().slice(0, 10);
+      const passTypeLabel = mapPassTypeLabel(parsed.passType, parsed.sourceType);
+      const validUntil = parsed.expiryDate ?? '';
       const passId =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? `pass_${crypto.randomUUID().slice(0, 8)}`
