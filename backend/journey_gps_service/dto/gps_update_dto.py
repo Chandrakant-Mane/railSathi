@@ -38,6 +38,7 @@ class CreateTripRequestDTO(BaseModel):
     # PWA Save Journey payload fields
     ticket: Optional[dict] = None
     walkPace: Optional[str] = None
+    wakeLeadMin: Optional[int] = Field(default=None, ge=5, le=60)
 
     @model_validator(mode="after")
     def validate_destination(self) -> "CreateTripRequestDTO":
@@ -61,7 +62,10 @@ class CreateTripRequestDTO(BaseModel):
         if not self.destStation or self.destLat is None or self.destLng is None:
             raise ValueError("destStation, destLat, and destLng are required")
 
-        if self.bufferValue is None:
+        if self.wakeLeadMin is not None and self.bufferValue is None:
+            self.bufferType = BufferType.TIME.value
+            self.bufferValue = float(self.wakeLeadMin)
+        elif self.bufferValue is None:
             if self.bufferType == BufferType.TIME_10M.value:
                 self.bufferValue = 10.0
             elif self.bufferType == BufferType.DIST_2KM.value:

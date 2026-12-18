@@ -284,3 +284,23 @@ def test_millisecond_epoch_telemetry_handling(service: TripServiceImpl) -> None:
     )
     assert res.mode.value == "GPS"
     assert res.etaMins is not None
+
+
+def test_custom_wake_lead_min_triggers_alarm(service: TripServiceImpl) -> None:
+    """User-configured wakeLeadMin=30 sets bufferValue=30 and triggers alarm at ~25 mins ETA."""
+    created = service.create_trip(
+        "user-123",
+        CreateTripRequestDTO(
+            ticket={"trainNo": "12952", "toStation": "Pune", "pnr": "4829104821"},
+            wakeLeadMin=30,
+        ),
+    )
+    assert created["bufferValue"] == 30.0
+    # ~25 km away at 60 km/h => ETA ~25m <= 30m => triggerAlarm=True
+    res = service.ingest_gps(
+        "user-123",
+        created["tripId"],
+        GpsUpdateRequestDTO(lat=18.7537, lon=73.8744, speedKmh=60.0),
+    )
+    assert res.etaMins is not None and res.etaMins <= 30.0
+    assert res.triggerAlarm is True
