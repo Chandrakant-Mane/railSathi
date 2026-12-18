@@ -95,7 +95,15 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
         this.alarmAudio = new Audio(envConfig.alarmAudioUrl);
         this.alarmAudio.loop = true;
         void this.alarmAudio.play().catch(() => {
-          // Browser autoplay policy may block until tap
+          const unlock = () => {
+            if (this.alarmAudio) {
+              void this.alarmAudio.play().catch(() => {});
+            }
+            window.removeEventListener('pointerdown', unlock);
+            window.removeEventListener('keydown', unlock);
+          };
+          window.addEventListener('pointerdown', unlock, { once: true });
+          window.addEventListener('keydown', unlock, { once: true });
         });
       } catch {
         // Ignore audio setup errors

@@ -136,13 +136,22 @@ export const useRailStore = create<RailState>((set, get) => ({
   },
 
   acknowledgeSleepAlarm: async (tripId) => {
+    const current = get().sleepSession;
+    if (current) {
+      set({
+        sleepSession: { ...current, acknowledged: true, escalationSecondsLeft: 0 },
+      });
+    }
     const updated = await journeyClientService.acknowledgeWakeAlarm(tripId);
-    set({ sleepSession: updated });
+    if (updated) {
+      set({ sleepSession: updated });
+    }
   },
 
   tickSleepEscalation: async (tripId) => {
+    if (get().sleepSession?.acknowledged) return;
     const updated = await journeyClientService.decrementEscalationTimer(tripId);
-    if (updated) {
+    if (updated && !get().sleepSession?.acknowledged) {
       set({ sleepSession: updated });
     }
   },
