@@ -1,0 +1,51 @@
+import { envConfig } from '@/config/envConfig';
+
+function buildUrl(path: string): string {
+  return `${envConfig.apiBaseUrl}${path}`;
+}
+
+export const ApiEndpoints = {
+  AUTH_OTP_REQUEST: () => buildUrl('/api/v1/auth/otp/request'),
+  AUTH_OTP_VERIFY: () => buildUrl('/api/v1/auth/otp/verify'),
+
+  PRESIGNED_UPLOAD: () => buildUrl('/api/v1/documents/presigned-urls'),
+  SCAN_TICKET: () => buildUrl('/api/v1/documents/tickets/scan'),
+  SCAN_PASS: () => buildUrl('/api/v1/documents/passes/scan'),
+
+  TRAIN_LIVE: (trainNo: string, date: string, simMode?: string) =>
+    buildUrl(
+      `/api/v1/rail/trains/${encodeURIComponent(trainNo)}/live?date=${encodeURIComponent(date)}${
+        simMode ? `&simMode=${encodeURIComponent(simMode)}` : ''
+      }`,
+    ),
+  TRAIN_GEOMETRY: (trainNo: string) =>
+    buildUrl(`/api/v1/rail/trains/${encodeURIComponent(trainNo)}/geometry`),
+  TRAINS_BETWEEN: (from: string, to: string, afterEpoch: number, filter = 'ALL') =>
+    buildUrl(
+      `/api/v1/rail/trains/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&afterEpoch=${afterEpoch}&filter=${encodeURIComponent(filter)}`,
+    ),
+  DEMO_OVERRIDES: () => buildUrl('/api/v1/rail/demo-overrides'),
+
+  TRIPS: () => buildUrl('/api/v1/trips'),
+  TRIP_DETAIL: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}`),
+  TRIP_EVALUATE: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}/evaluate`),
+  TRIP_TDR: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}/tdr`),
+
+  TRACKING_SESSIONS: () => buildUrl('/api/v1/tracking/sessions'),
+  TRACKING_TELEMETRY: (tripId: string) =>
+    buildUrl(`/api/v1/tracking/${encodeURIComponent(tripId)}/telemetry`),
+  TRACKING_ACK: (tripId: string) =>
+    buildUrl(`/api/v1/tracking/${encodeURIComponent(tripId)}/acknowledgements`),
+
+  CAB_PREFILLS: () => buildUrl('/api/v1/cabs/prefills'),
+  CAB_PREFILL_UPDATE: (tripId: string) =>
+    buildUrl(`/api/v1/cabs/prefills/${encodeURIComponent(tripId)}`),
+
+  USER_PROFILE: () => buildUrl('/api/v1/users/me'),
+  USER_PASSES: () => buildUrl('/api/v1/users/me/passes'),
+  USER_PASS_BY_ID: (passId: string) =>
+    buildUrl(`/api/v1/users/me/passes/${encodeURIComponent(passId)}`),
+
+  NOTIFICATIONS: () => buildUrl('/api/v1/notifications'),
+  NOTIFICATIONS_READ: () => buildUrl('/api/v1/notifications/read'),
+} as const;
