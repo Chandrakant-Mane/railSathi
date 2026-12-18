@@ -62,12 +62,23 @@ export class ApiHttpClient {
 
       if (!response.ok) {
         const errMessage =
-          parsedBody?.message ?? `HTTP ${response.status} requesting ${url}`;
-        const errCode = parsedBody?.errorCode ?? 'HTTP_ERROR';
+          parsedBody?.error?.message ??
+          parsedBody?.message ??
+          `HTTP ${response.status} requesting ${url}`;
+        const errCode =
+          parsedBody?.error?.code ?? parsedBody?.errorCode ?? 'HTTP_ERROR';
         throw new ApiClientError(errMessage, response.status, errCode, correlationId);
       }
 
-      return schema.parse(parsedBody);
+      const payload =
+        parsedBody &&
+        typeof parsedBody === 'object' &&
+        'success' in parsedBody &&
+        'data' in parsedBody
+          ? parsedBody.data
+          : parsedBody;
+
+      return schema.parse(payload);
     } catch (err) {
       if (err instanceof ApiClientError) {
         throw err;
