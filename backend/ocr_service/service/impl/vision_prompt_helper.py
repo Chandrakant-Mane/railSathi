@@ -72,6 +72,8 @@ def build_extraction_prompt(document_kind: str = "TICKET") -> str:
         "2. Privacy Guardrail: Never include passenger names, ages, genders, phone numbers, or IDs.\n"
         "3. Extract trainNo (5-digit string if clearly visible), trainName, pnr (10-digit string if clearly visible), "
         "platform, fromStation, departureTime, toStation, arrivalTime. "
+        "For departureTime and arrivalTime, ALWAYS include BOTH time and date when printed on the ticket "
+        "(e.g., '06:51 03-Sept-2026' or '15:45 15-Jul-2024'). "
         "For dot-matrix UTS passes/tickets, cross-check any Hindi/Marathi Devanagari station line above "
         "the English line for exact spelling. "
         "IMPORTANT: If any field is blurry, unreadable, or not printed on the document, return an empty string \"\" "

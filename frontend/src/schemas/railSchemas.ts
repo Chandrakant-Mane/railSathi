@@ -69,6 +69,18 @@ export const JourneySchema = z.object({
 });
 export type Journey = z.infer<typeof JourneySchema>;
 
+export const ConnectingLegSchema = z.object({
+  trainNo: z.string().optional().default(''),
+  trainName: z.string().optional().default(''),
+  pnr: z.string().optional().default(''),
+  fromStation: z.string().optional().default(''),
+  departureTime: z.string().optional().default(''),
+  toStation: z.string().optional().default(''),
+  arrivalTime: z.string().optional().default(''),
+  platform: z.string().optional().default(''),
+});
+export type ConnectingLeg = z.infer<typeof ConnectingLegSchema>;
+
 export const ParsedTicketSchema = z.object({
   documentId: z.string().optional(),
   sourceType: z.string().optional().default('IRCTC e-Ticket'),
@@ -90,6 +102,7 @@ export const ParsedTicketSchema = z.object({
   leg2ToStation: z.string().optional().default(''),
   leg2ArrivalTime: z.string().optional().default(''),
   leg2Platform: z.string().optional().default(''),
+  additionalLegs: z.array(ConnectingLegSchema).optional(),
 });
 export type ParsedTicket = z.infer<typeof ParsedTicketSchema>;
 
@@ -152,8 +165,8 @@ export const ProfileSummarySchema = z.object({
   maskedPhone: z.string().min(1),
   walletStatus: z.string().min(1),
   irctcLinked: z.boolean(),
-  avatarUrl: z.string().optional(),
-  emergencyBuddy: z.string().optional(),
+  avatarUrl: z.string().nullable().optional(),
+  emergencyBuddy: z.string().nullable().optional(),
 });
 export type ProfileSummary = z.infer<typeof ProfileSummarySchema>;
 
@@ -173,10 +186,10 @@ export const TravelPassSchema = z.object({
   statusTone: z.enum(['success', 'warning', 'error']),
   footerHint: z.string().min(1),
   actionType: z.enum(['QR', 'LIVE_STATUS']),
-  qrPayload: z.string().optional(),
+  qrPayload: z.string().nullable().optional(),
   remindOption: z.string().default('3 days'),
   autoExtracted: z.boolean().default(true),
-  linkedTripId: z.string().optional(),
+  linkedTripId: z.string().nullable().optional(),
 });
 export type TravelPass = z.infer<typeof TravelPassSchema>;
 

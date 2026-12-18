@@ -1,7 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: RailSathi Backend - OCR Extraction Service (LLD 1)
-Description: RailSathi Backend - Pass Vault & Reminder Service (LLD 2)
+Description: RailSathi Backend - Integrated Serverless Microservices (LLD 1 + LLD 2)
 
 Globals:
   Function:
@@ -19,6 +18,9 @@ Parameters:
   GeminiApiKeyParam:
     Type: String
     Default: /railsathi/gemini-api-key
+  ReminderHourIst:
+    Type: String
+    Default: "08:00"
   CognitoUserPoolId:
     Type: String
     Default: ""
@@ -27,6 +29,15 @@ Parameters:
     Default: ""
 
 Resources:
+  RailSathiHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id"]
+
+  # --- Service 1: OCR Extraction Service (LLD 1) ---
   TicketUploadBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -42,76 +53,11 @@ Resources:
             Status: Enabled
             ExpirationInDays: 1
 
-  OcrHttpApi:
-    Timeout: 15
-    MemorySize: 256
-
-Parameters:
-  ReminderHourIst:
-    Type: String
-    Default: "08:00"
-
-Resources:
-  PassesTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: userId
-          AttributeType: S
-        - AttributeName: passId
-          AttributeType: S
-      KeySchema:
-        - AttributeName: userId
-          KeyType: HASH
-        - AttributeName: passId
-          KeyType: RANGE
-
-  PassReminderTopic:
-    Type: AWS::SNS::Topic
-    Properties:
-      DisplayName: RailSathi Pass Expiry Reminders
-
-  EventBridgeSchedulerRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: scheduler.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: PublishToPassReminderTopic
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: sns:Publish
-                Resource: !Ref PassReminderTopic
-
-  PassVaultHttpApi:
-    Type: AWS::Serverless::HttpApi
-    Properties:
-      CorsConfiguration:
-        AllowOrigins: ["*"]
-        AllowMethods: ["GET", "POST", "PUT", "OPTIONS"]
-        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id"]
-
   OcrExtractionFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
       Handler: ocr_service.app.handler
-        AllowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id"]
-
-  PassVaultFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: .
-      Handler: pass_vault_service.app.handler
       Environment:
         Variables:
           APP_ENV: prod
@@ -141,25 +87,76 @@ Resources:
         PresignUpload:
           Type: HttpApi
           Properties:
-            ApiId: !Ref OcrHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/documents/presigned-urls
             Method: POST
         ScanTicket:
           Type: HttpApi
           Properties:
-            ApiId: !Ref OcrHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/documents/tickets/scan
             Method: POST
         ScanPass:
           Type: HttpApi
           Properties:
-            ApiId: !Ref OcrHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/documents/passes/scan
             Method: POST
-        HealthCheck:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref OcrHttpApi
+
+  # --- Service 2: Pass Vault & Reminder Service (LLD 2) ---
+  PassesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: passId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: passId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  PassReminderTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: RailSathi Pass Expiry Reminders
+
+  EventBridgeSchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PublishToPassReminderTopic
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref PassReminderTopic
+
+  PassVaultFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: pass_vault_service.app.handler
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          APP_ENV: prod
+          LOCAL_MODE: "false"
           DYNAMODB_PASSES_TABLE: !Ref PassesTable
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
@@ -178,50 +175,47 @@ Resources:
         GetProfile:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me
             Method: GET
         ListPasses:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/passes
             Method: GET
         CreatePass:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/passes
             Method: POST
         UpsertPass:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/passes/{passId}
             Method: PUT
         DeletePass:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/passes/{passId}
             Method: DELETE
         HealthCheck:
           Type: HttpApi
           Properties:
-            ApiId: !Ref PassVaultHttpApi
+            ApiId: !Ref RailSathiHttpApi
             Path: /health
             Method: GET
 
 Outputs:
-  OcrApiEndpoint:
-    Description: HTTP API endpoint URL for OCR Extraction Service
-    Value: !Sub "https://${OcrHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ApiEndpoint:
+    Description: Unified HTTP API endpoint URL for RailSathi Backend
+    Value: !Sub "https://${RailSathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   UploadBucketName:
     Description: S3 bucket for temporary ticket/pass uploads (24h TTL)
     Value: !Ref TicketUploadBucket
-  PassVaultApiEndpoint:
-    Description: HTTP API endpoint URL for Pass Vault Service
-    Value: !Sub "https://${PassVaultHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   PassesTableName:
     Description: DynamoDB table for Passes
     Value: !Ref PassesTable

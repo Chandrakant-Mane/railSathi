@@ -31,3 +31,4 @@ class PassEntity(BaseModel):
     scheduleArns: List[str] = Field(default_factory=list)
     createdAtIst: str = ""
     updatedAtIst: str = ""
+    ttlEpoch: Optional[int] = None

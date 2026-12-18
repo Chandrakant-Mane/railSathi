@@ -56,7 +56,7 @@ def extract_user_context(request: Request, config: AWSConfig) -> Tuple[str, dict
     )
 
 
-@router.get("", response_model=ProfileSummaryDTO)
+@router.get("", response_model=ProfileSummaryDTO, response_model_exclude_none=True)
 def get_my_profile(
     request: Request,
     config: AWSConfig = Depends(get_config),
@@ -66,7 +66,7 @@ def get_my_profile(
     return pass_service.get_profile(user_id, claims)
 
 
-@router.get("/passes", response_model=List[PassRes])
+@router.get("/passes", response_model=List[PassRes], response_model_exclude_none=True)
 def list_my_passes(
     request: Request,
     config: AWSConfig = Depends(get_config),
@@ -76,7 +76,7 @@ def list_my_passes(
     return pass_service.list_passes(user_id)
 
 
-@router.post("/passes", response_model=PassRes, status_code=201)
+@router.post("/passes", response_model=PassRes, status_code=201, response_model_exclude_none=True)
 def create_my_pass(
     body: CreatePassReq,
     request: Request,
@@ -87,7 +87,7 @@ def create_my_pass(
     return pass_service.create_pass(user_id, body)
 
 
-@router.put("/passes/{pass_id}", response_model=PassRes)
+@router.put("/passes/{pass_id}", response_model=PassRes, response_model_exclude_none=True)
 def upsert_my_pass(
     pass_id: str,
     body: CreatePassReq,

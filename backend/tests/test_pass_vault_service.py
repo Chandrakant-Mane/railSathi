@@ -126,6 +126,28 @@ def test_expired_pass_skips_reminders(local_cfg: AWSConfig) -> None:
     assert stored.scheduleArns == []
 
 
+def test_pass_auto_deleted_two_days_after_expiry(local_cfg: AWSConfig) -> None:
+    client, repo = _make_client(local_cfg)
+    old_date = (date.today() - timedelta(days=2)).isoformat()
+
+    res = client.post(
+        "/api/v1/users/me/passes",
+        json={
+            "fromStation": "THANE",
+            "toStation": "CSMT",
+            "passType": "Monthly UTS Season",
+            "validUntil": old_date,
+        },
+    )
+    assert res.status_code == 201
+    pass_id = res.json()["passId"]
+
+    listed = client.get("/api/v1/users/me/passes")
+    assert listed.status_code == 200
+    assert listed.json() == []
+    assert repo.find_by_id("local-user", pass_id) is None
+
+
 def test_duplicate_pass_and_pnr_rejected_with_409(local_cfg: AWSConfig) -> None:
     client, _ = _make_client(local_cfg)
     future_date = (date.today() + timedelta(days=15)).isoformat()

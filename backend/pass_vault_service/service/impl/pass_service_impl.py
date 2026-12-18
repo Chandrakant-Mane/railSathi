@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import List, Tuple
 from uuid import uuid4
 
@@ -101,8 +101,17 @@ class PassServiceImpl(IPassService):
     def list_passes(self, user_id: str) -> List[PassDTO]:
         today_ist = datetime.now(IST).date()
         entities = self._repo.find_by_user(user_id)
-        entities.sort(key=lambda e: e.validUntil)
-        return [_entity_to_dto(e, today_ist) for e in entities]
+        active_entities: List[PassEntity] = []
+        for entity in entities:
+            expiry = date.fromisoformat(entity.validUntil)
+            # Auto-delete 2 days after expiry date
+            if today_ist >= expiry + timedelta(days=2):
+                self._scheduler.delete_schedules(entity.scheduleArns)
+                self._repo.delete(user_id, entity.passId)
+                continue
+            active_entities.append(entity)
+        active_entities.sort(key=lambda e: e.validUntil)
+        return [_entity_to_dto(e, today_ist) for e in active_entities]
 
     def _validate_request(self, req: CreatePassReq) -> Tuple[date, str, str]:
         from_station = req.fromStation.strip()
@@ -143,6 +152,11 @@ class PassServiceImpl(IPassService):
         now_iso = now_ist.isoformat()
         status_label, status_tone = _compute_expiry_status(valid_until_date, now_ist.date())
         valid_until_str = valid_until_date.isoformat()
+        ttl_dt = datetime.combine(
+            valid_until_date + timedelta(days=2),
+            datetime.min.time(),
+            tzinfo=IST,
+        )
 
         return PassEntity(
             userId=user_id,
@@ -171,6 +185,7 @@ class PassServiceImpl(IPassService):
             scheduleArns=existing.scheduleArns if existing else [],
             createdAtIst=existing.createdAtIst if existing and existing.createdAtIst else now_iso,
             updatedAtIst=now_iso,
+            ttlEpoch=int(ttl_dt.timestamp()),
         )
 
     def create_pass(self, user_id: str, req: CreatePassReq) -> PassDTO:
