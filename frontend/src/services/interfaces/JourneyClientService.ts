@@ -20,10 +20,11 @@ export interface JourneyClientService {
   getRouteGeometry(trainNo: string): Promise<RouteGeometry | null>;
   scanTicketFile(file: File): Promise<ParsedTicket>;
   getSampleTicket(): Promise<ParsedTicket>;
-  saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace): Promise<Journey>;
+  saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace, wakeLeadMin?: number): Promise<Journey>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;
+  updateWakeLeadMin(tripId: string, wakeLeadMin: number, tripFallback?: Journey): Promise<SleepSession | null>;
   acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null>;
   decrementEscalationTimer(tripId: string): Promise<SleepSession | null>;
 

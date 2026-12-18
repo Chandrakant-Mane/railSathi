@@ -228,6 +228,7 @@ export class JourneyClientServiceImpl implements JourneyClientService {
   public async saveParsedTicketAsJourney(
     ticket: ParsedTicket,
     walkPace: WalkPace = 'STANDARD',
+    wakeLeadMin: number = envConfig.defaultWakeLeadMin,
   ): Promise<Journey> {
     const fallbackTripId = `trip-${ticket.trainNo}-${ticket.pnr.slice(-4)}`;
     const hasLeg2 = Boolean(ticket.hasConnectingLeg && ticket.leg2TrainNo);
@@ -301,14 +302,50 @@ export class JourneyClientServiceImpl implements JourneyClientService {
         JourneySchema.or(z.object({ tripId: z.string().min(1) })),
         {
           method: 'POST',
-          body: { ticket, walkPace },
+          body: { ticket, walkPace, wakeLeadMin },
         },
       );
       finalTrip = 'leg1' in created ? created : { ...baseTrip, tripId: created.tripId };
     }
 
     await offlineStoreRepo.saveTrip(finalTrip);
+    await this.updateWakeLeadMin(finalTrip.tripId, wakeLeadMin, finalTrip);
     return finalTrip;
+  }
+
+  public async updateWakeLeadMin(
+    tripId: string,
+    wakeLeadMin: number,
+    tripFallback?: Journey,
+  ): Promise<SleepSession | null> {
+    const clamped = Math.min(60, Math.max(5, Math.round(wakeLeadMin)));
+    const current = await this.getSleepSession(tripId);
+    if (current) {
+      const updated: SleepSession = { ...current, tripId, wakeLeadMin: clamped };
+      await offlineStoreRepo.saveSleepSession(updated);
+      return updated;
+    }
+    if (tripFallback) {
+      const createdSession: SleepSession = {
+        tripId,
+        trainTitle: `${tripFallback.leg1.trainNo} ${tripFallback.leg1.trainName}`,
+        coachLabel: tripFallback.leg1.coachSeat ?? 'Coach',
+        targetStationName: tripFallback.leg1.toStation,
+        targetStationCode: tripFallback.leg1.toCode,
+        targetLat: 18.5289,
+        targetLon: 73.8744,
+        arrivingInMin: clamped,
+        wakeLeadMin: clamped,
+        signalMode: 'GPS_STRONG',
+        signalModeLabel: 'GPS Strong · Live Tracking',
+        uncertaintyKm: 0,
+        escalationSecondsLeft: envConfig.buddyEscalationSec,
+        acknowledged: false,
+      };
+      await offlineStoreRepo.saveSleepSession(createdSession);
+      return createdSession;
+    }
+    return null;
   }
 
   public async applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey> {

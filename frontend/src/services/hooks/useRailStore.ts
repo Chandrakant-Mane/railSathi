@@ -28,7 +28,8 @@ interface RailState {
   initializeApp: () => Promise<void>;
   setActiveTripId: (tripId: string) => Promise<void>;
   setDraftTicket: (ticket: ParsedTicket | null) => void;
-  saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
+  saveDraftTicket: (ticket: ParsedTicket, wakeLeadMin?: number) => Promise<Journey>;
+  updateWakeLeadMin: (tripId: string, wakeLeadMin: number) => Promise<void>;
   applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
   acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
   tickSleepEscalation: (tripId: string) => Promise<void>;
@@ -96,8 +97,12 @@ export const useRailStore = create<RailState>((set, get) => ({
 
   setDraftTicket: (ticket) => set({ draftTicket: ticket }),
 
-  saveDraftTicket: async (ticket) => {
-    const saved = await journeyClientService.saveParsedTicketAsJourney(ticket);
+  saveDraftTicket: async (ticket, wakeLeadMin) => {
+    const saved = await journeyClientService.saveParsedTicketAsJourney(
+      ticket,
+      'STANDARD',
+      wakeLeadMin,
+    );
     const trips = await journeyClientService.getTrips();
     const orderedTrips = [saved, ...trips.filter((t) => t.tripId !== saved.tripId)];
     const [geom, sleepSession] = await Promise.all([
@@ -112,6 +117,17 @@ export const useRailStore = create<RailState>((set, get) => ({
       draftTicket: null,
     });
     return saved;
+  },
+
+  updateWakeLeadMin: async (tripId, wakeLeadMin) => {
+    const current = get().sleepSession;
+    if (current) {
+      set({ sleepSession: { ...current, wakeLeadMin } });
+    }
+    const updated = await journeyClientService.updateWakeLeadMin(tripId, wakeLeadMin);
+    if (updated) {
+      set({ sleepSession: updated });
+    }
   },
 
   applyDemoDelay: async (tripId, delayMin) => {
