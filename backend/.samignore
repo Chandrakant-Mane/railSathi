@@ -1,0 +1,10 @@
+.env
+.env.*
+.local_uploads/
+.local_passes.json
+.local_trips.json
+.pytest_cache/
+.aws-sam/
+tests/
+**/__pycache__/
+*.pyc

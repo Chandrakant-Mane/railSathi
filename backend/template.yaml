@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: RailSathi Backend - Integrated Serverless Microservices (LLD 1 + LLD 2)
+Description: RailSathi Backend - Integrated Serverless Microservices
 
 Globals:
   Function:
-    Runtime: python3.12
+    Runtime: python3.13
     Timeout: 20
     MemorySize: 512
 
@@ -44,46 +44,6 @@ Resources:
                 - !Ref CognitoClientId
             IdentitySource: "$request.header.Authorization"
 
-  # --- Service 0: Auth Service (Cognito Email OTP - $0.00) ---
-  AuthFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: .
-      Handler: auth_service.app.handler
-      Timeout: 15
-      MemorySize: 256
-      Environment:
-        Variables:
-          APP_ENV: prod
-          LOCAL_MODE: "false"
-          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
-          COGNITO_CLIENT_ID: !Ref CognitoClientId
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - cognito-idp:AdminConfirmSignUp
-                - cognito-idp:AdminUpdateUserAttributes
-              Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
-      Events:
-        RequestOtp:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /api/v1/auth/otp/request
-            Method: POST
-            Auth:
-              Authorizer: NONE
-        VerifyOtp:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /api/v1/auth/otp/verify
-            Method: POST
-            Auth:
-              Authorizer: NONE
-
-  # --- Service 1: OCR Extraction Service (LLD 1) ---
   TicketUploadBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -99,57 +59,6 @@ Resources:
             Status: Enabled
             ExpirationInDays: 1
 
-  OcrExtractionFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: .
-      Handler: ocr_service.app.handler
-      Environment:
-        Variables:
-          APP_ENV: prod
-          LOCAL_MODE: "false"
-          S3_BUCKET_NAME: !Ref TicketUploadBucket
-          PRESIGN_EXPIRY_SECONDS: "300"
-          MAX_FILE_SIZE_BYTES: "5242880"
-          ALLOWED_MIME_TYPES: "image/jpeg,image/png,image/webp,application/pdf"
-          BEDROCK_ENABLED: "true"
-          BEDROCK_MODEL_ID: !Ref BedrockModelId
-          VISION_TIMEOUT_SECONDS: "10"
-          GEMINI_MODEL_ID: !Ref GeminiModelId
-          GEMINI_API_KEY_PARAM: !Ref GeminiApiKeyParam
-      Policies:
-        - S3CrudPolicy:
-            BucketName: !Ref TicketUploadBucket
-        - Statement:
-            - Effect: Allow
-              Action:
-                - bedrock:InvokeModel
-              Resource: "*"
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
-      Events:
-        PresignUpload:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /api/v1/documents/presigned-urls
-            Method: POST
-        ScanTicket:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /api/v1/documents/tickets/scan
-            Method: POST
-        ScanPass:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /api/v1/documents/passes/scan
-            Method: POST
-
-  # --- Service 2: Pass Vault & Reminder Service (LLD 2) ---
   PassesTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -163,6 +72,24 @@ Resources:
         - AttributeName: userId
           KeyType: HASH
         - AttributeName: passId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: tripId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: tripId
           KeyType: RANGE
       TimeToLiveSpecification:
         AttributeName: ttlEpoch
@@ -192,25 +119,52 @@ Resources:
                 Action: sns:Publish
                 Resource: !Ref PassReminderTopic
 
-  PassVaultFunction:
+  RailSathiApiFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: pass_vault_service.app.handler
-      Timeout: 15
-      MemorySize: 256
+      Handler: main.handler
       Environment:
         Variables:
           APP_ENV: prod
           LOCAL_MODE: "false"
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+          S3_BUCKET_NAME: !Ref TicketUploadBucket
+          PRESIGN_EXPIRY_SECONDS: "300"
+          MAX_FILE_SIZE_BYTES: "5242880"
+          ALLOWED_MIME_TYPES: "image/jpeg,image/png,image/webp,application/pdf"
+          BEDROCK_ENABLED: "true"
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          VISION_TIMEOUT_SECONDS: "10"
+          GEMINI_MODEL_ID: !Ref GeminiModelId
+          GEMINI_API_KEY_PARAM: !Ref GeminiApiKeyParam
           DYNAMODB_PASSES_TABLE: !Ref PassesTable
+          DYNAMODB_TRIPS_TABLE: !Ref TripsTable
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
           REMINDER_HOUR_IST: !Ref ReminderHourIst
       Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref TicketUploadBucket
         - DynamoDBCrudPolicy:
             TableName: !Ref PassesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
         - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminConfirmSignUp
+                - cognito-idp:AdminUpdateUserAttributes
+              Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
             - Effect: Allow
               Action:
                 - scheduler:CreateSchedule
@@ -218,6 +172,48 @@ Resources:
                 - iam:PassRole
               Resource: "*"
       Events:
+        RequestOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/request
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        VerifyOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/verify
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        PresignUpload:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/presigned-urls
+            Method: POST
+        ScanTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/tickets/scan
+            Method: POST
+        ScanPass:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/passes/scan
+            Method: POST
         GetProfile:
           Type: HttpApi
           Properties:
@@ -260,50 +256,6 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/notifications/read
             Method: PATCH
-        HealthCheck:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref RailSathiHttpApi
-            Path: /health
-            Method: GET
-            Auth:
-              Authorizer: NONE
-
-  # --- Service 3: Journey & Trip Service (LLD 3) ---
-  TripsTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: userId
-          AttributeType: S
-        - AttributeName: tripId
-          AttributeType: S
-      KeySchema:
-        - AttributeName: userId
-          KeyType: HASH
-        - AttributeName: tripId
-          KeyType: RANGE
-      TimeToLiveSpecification:
-        AttributeName: ttlEpoch
-        Enabled: true
-
-  JourneyGpsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: .
-      Handler: journey_gps_service.app.handler
-      Timeout: 15
-      MemorySize: 256
-      Environment:
-        Variables:
-          APP_ENV: prod
-          LOCAL_MODE: "false"
-          DYNAMODB_TRIPS_TABLE: !Ref TripsTable
-      Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref TripsTable
-      Events:
         ListTrips:
           Type: HttpApi
           Properties:
@@ -345,6 +297,9 @@ Outputs:
   PassesTableName:
     Description: DynamoDB table for Passes
     Value: !Ref PassesTable
+  TripsTableName:
+    Description: DynamoDB table for Trips
+    Value: !Ref TripsTable
   PassReminderTopicArn:
     Description: SNS Topic ARN for Pass Expiry Reminders
     Value: !Ref PassReminderTopic

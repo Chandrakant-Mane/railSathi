@@ -1,6 +1,7 @@
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from mangum import Mangum
 
 from auth_service.controller import router as auth_router
 from journey_gps_service.controller.trip_controller import router as trip_router
@@ -63,3 +64,4 @@ def create_integrated_app() -> FastAPI:
 
 
 app = create_integrated_app()
+handler = Mangum(app, lifespan="off")
