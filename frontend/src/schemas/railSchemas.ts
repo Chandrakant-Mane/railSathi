@@ -93,6 +93,18 @@ export const ParsedTicketSchema = z.object({
 });
 export type ParsedTicket = z.infer<typeof ParsedTicketSchema>;
 
+export const ParsedPassSchema = z.object({
+  documentId: z.string().optional(),
+  sourceType: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+  autoExtracted: z.boolean(),
+  fromStation: z.string().min(1),
+  toStation: z.string().min(1),
+  expiryDate: z.string().nullable().optional(),
+  passType: z.string().nullable().optional(),
+});
+export type ParsedPass = z.infer<typeof ParsedPassSchema>;
+
 export const SleepSessionSchema = z.object({
   tripId: z.string().min(1),
   trainTitle: z.string().min(1),
