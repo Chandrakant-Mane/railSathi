@@ -99,8 +99,18 @@ export const useRailStore = create<RailState>((set, get) => ({
   saveDraftTicket: async (ticket) => {
     const saved = await journeyClientService.saveParsedTicketAsJourney(ticket);
     const trips = await journeyClientService.getTrips();
-    const geom = await journeyClientService.getRouteGeometry(saved.leg1.trainNo);
-    set({ trips, activeTripId: saved.tripId, activeGeometry: geom, draftTicket: null });
+    const orderedTrips = [saved, ...trips.filter((t) => t.tripId !== saved.tripId)];
+    const [geom, sleepSession] = await Promise.all([
+      journeyClientService.getRouteGeometry(saved.leg1.trainNo),
+      journeyClientService.getSleepSession(saved.tripId),
+    ]);
+    set({
+      trips: orderedTrips,
+      activeTripId: saved.tripId,
+      activeGeometry: geom,
+      sleepSession: sleepSession ?? get().sleepSession,
+      draftTicket: null,
+    });
     return saved;
   },
 

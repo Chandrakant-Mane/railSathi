@@ -74,20 +74,41 @@ export class JourneyClientServiceImpl implements JourneyClientService {
   }
 
   public async getTrips(): Promise<Journey[]> {
+    await this.bootstrapInitialData();
+    const cached = await offlineStoreRepo.getTrips();
+
     if (ApiHttpClient.isBackendConfigured()) {
       try {
-        const trips = await ApiHttpClient.request(
+        const backendTripSchema = z.object({
+          tripId: z.string().min(1),
+          destStation: z.string().optional(),
+          pnr: z.string().nullable().optional(),
+          trainNo: z.string().nullable().optional(),
+        });
+        const rawTrips = await ApiHttpClient.request(
           ApiEndpoints.TRIPS(),
-          z.array(JourneySchema),
+          z.array(JourneySchema.or(backendTripSchema)),
         );
-        await offlineStoreRepo.saveTrips(trips);
-        return trips;
+        if (rawTrips.length > 0 && 'leg1' in rawTrips[0]) {
+          const fullTrips = rawTrips as Journey[];
+          await offlineStoreRepo.saveTrips(fullTrips);
+          return fullTrips;
+        }
+        const byId = new Map(cached.map((t) => [t.tripId, t]));
+        const merged: Journey[] = [];
+        for (const item of [...rawTrips].reverse()) {
+          const existing = byId.get(item.tripId);
+          if (existing) {
+            merged.push(existing);
+            byId.delete(item.tripId);
+          }
+        }
+        return [...merged, ...byId.values()];
       } catch {
         // Fallback cleanly to offline IndexedDB cache
       }
     }
-    await this.bootstrapInitialData();
-    return offlineStoreRepo.getTrips();
+    return cached;
   }
 
   public async getTripById(tripId: string): Promise<Journey | null> {
@@ -208,22 +229,13 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     ticket: ParsedTicket,
     walkPace: WalkPace = 'STANDARD',
   ): Promise<Journey> {
-    if (ApiHttpClient.isBackendConfigured()) {
-      const created = await ApiHttpClient.request(ApiEndpoints.TRIPS(), JourneySchema, {
-        method: 'POST',
-        body: { ticket, walkPace },
-      });
-      await offlineStoreRepo.saveTrip(created);
-      return created;
-    }
-
-    const tripId = `trip-${ticket.trainNo}-${ticket.pnr.slice(-4)}`;
+    const fallbackTripId = `trip-${ticket.trainNo}-${ticket.pnr.slice(-4)}`;
     const hasLeg2 = Boolean(ticket.hasConnectingLeg && ticket.leg2TrainNo);
     const bufferMin = hasLeg2 ? 35 - this.getWalkBuffer(walkPace) : 40;
     const { riskLevel, riskLabel } = this.computeRiskFromBuffer(bufferMin);
 
-    const newTrip: Journey = {
-      tripId,
+    const baseTrip: Journey = {
+      tripId: fallbackTripId,
       title: hasLeg2
         ? `${ticket.trainNo} ${ticket.trainName} → ${ticket.leg2TrainNo} ${ticket.leg2TrainName}`
         : `${ticket.trainNo} ${ticket.trainName}`,
@@ -282,8 +294,21 @@ export class JourneyClientServiceImpl implements JourneyClientService {
         : {}),
     };
 
-    await offlineStoreRepo.saveTrip(newTrip);
-    return newTrip;
+    let finalTrip: Journey = baseTrip;
+    if (ApiHttpClient.isBackendConfigured()) {
+      const created = await ApiHttpClient.request(
+        ApiEndpoints.TRIPS(),
+        JourneySchema.or(z.object({ tripId: z.string().min(1) })),
+        {
+          method: 'POST',
+          body: { ticket, walkPace },
+        },
+      );
+      finalTrip = 'leg1' in created ? created : { ...baseTrip, tripId: created.tripId };
+    }
+
+    await offlineStoreRepo.saveTrip(finalTrip);
+    return finalTrip;
   }
 
   public async applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey> {
@@ -337,21 +362,38 @@ export class JourneyClientServiceImpl implements JourneyClientService {
   }
 
   public async acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null> {
+    const current = await this.getSleepSession(tripId);
     if (ApiHttpClient.isBackendConfigured()) {
       try {
+        const ackSchema = z.object({
+          tripId: z.string().optional(),
+          isAwake: z.boolean().optional(),
+          acknowledged: z.boolean().optional(),
+          escalationSecondsLeft: z.number().int().nonnegative().optional(),
+        });
         const res = await ApiHttpClient.request(
           ApiEndpoints.TRACKING_ACK(tripId),
-          SleepSessionSchema,
+          SleepSessionSchema.or(ackSchema),
           { method: 'POST', body: { acknowledged: true } },
         );
-        await offlineStoreRepo.saveSleepSession(res);
-        return res;
+        if ('trainTitle' in res) {
+          await offlineStoreRepo.saveSleepSession(res);
+          return res;
+        }
+        if (current) {
+          const merged: SleepSession = {
+            ...current,
+            acknowledged: res.acknowledged ?? res.isAwake ?? true,
+            escalationSecondsLeft: res.escalationSecondsLeft ?? 0,
+          };
+          await offlineStoreRepo.saveSleepSession(merged);
+          return merged;
+        }
       } catch {
         // Persist locally offline
       }
     }
 
-    const current = await this.getSleepSession(tripId);
     if (!current) return null;
     const updated: SleepSession = { ...current, acknowledged: true };
     await offlineStoreRepo.saveSleepSession(updated);
