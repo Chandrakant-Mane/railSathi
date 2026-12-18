@@ -66,6 +66,7 @@ export const JourneySchema = z.object({
   dataSourceLabel: z.string().min(1),
   leg1: TrainLegSchema,
   leg2: TrainLegSchema.optional(),
+  additionalLegs: z.array(TrainLegSchema).optional(),
 });
 export type Journey = z.infer<typeof JourneySchema>;
 

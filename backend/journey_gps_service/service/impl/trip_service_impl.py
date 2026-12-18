@@ -209,3 +209,55 @@ class TripServiceImpl(ITripService):
 
     def delete_trip(self, user_id: str, trip_id: str) -> None:
         self._repo.delete(user_id, trip_id)
+
+    def delete_leg(self, user_id: str, trip_id: str, leg_number: int) -> None:
+        entity = self._repo.find_by_id(user_id, trip_id)
+        if not entity:
+            return
+        all_legs = [
+            entity.leg1,
+            *([entity.leg2] if entity.leg2 else []),
+            *entity.additionalLegs,
+        ]
+        remaining = [leg for leg in all_legs if leg.legNumber != leg_number]
+        if not remaining:
+            self._repo.delete(user_id, trip_id)
+            return
+
+        for idx, leg in enumerate(remaining):
+            leg.legNumber = idx + 1
+
+        leg1 = remaining[0]
+        leg2 = remaining[1] if len(remaining) > 1 else None
+        extra_legs = remaining[2:] if len(remaining) > 2 else []
+        last_leg = extra_legs[-1] if extra_legs else (leg2 or leg1)
+
+        end_date = _extract_journey_date(last_leg.scheduledArrival) or _extract_journey_date(
+            last_leg.scheduledDeparture
+        )
+        ttl_epoch: Optional[int] = None
+        end_date_str: Optional[str] = None
+        if end_date:
+            end_date_str = end_date.isoformat()
+            ttl_dt = datetime.combine(end_date + timedelta(days=2), datetime.min.time(), tzinfo=IST)
+            ttl_epoch = int(ttl_dt.timestamp())
+
+        entity.leg1 = leg1
+        entity.leg2 = leg2
+        entity.additionalLegs = extra_legs
+        entity.pnr = leg1.pnr
+        entity.transferStation = leg1.toStation
+        entity.transferStationCode = leg1.toCode
+        entity.title = (
+            f"{leg1.trainNo} {leg1.trainName} → {last_leg.trainNo} {last_leg.trainName}"
+            if leg2
+            else f"{leg1.trainNo} {leg1.trainName}"
+        )
+        entity.corridorSummary = (
+            f"{leg1.fromStation} → {last_leg.toStation} • Via {leg1.toStation}"
+            if leg2
+            else f"{leg1.fromStation} → {leg1.toStation}"
+        )
+        entity.journeyEndDate = end_date_str
+        entity.ttlEpoch = ttl_epoch
+        self._repo.save(entity)

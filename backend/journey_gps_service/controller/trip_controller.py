@@ -96,3 +96,16 @@ def delete_trip(
     user_id = extract_user_id(request, config)
     trip_service.delete_trip(user_id, trip_id)
     return DeleteTripRes(deleted=True, tripId=trip_id)
+
+
+@router.delete("/{trip_id}/legs/{leg_number}", response_model=DeleteTripRes)
+def delete_trip_leg(
+    trip_id: str,
+    leg_number: int,
+    request: Request,
+    config: AppConfig = Depends(get_config),
+    trip_service: ITripService = Depends(get_trip_service),
+) -> DeleteTripRes:
+    user_id = extract_user_id(request, config)
+    trip_service.delete_leg(user_id, trip_id, leg_number)
+    return DeleteTripRes(deleted=True, tripId=trip_id)

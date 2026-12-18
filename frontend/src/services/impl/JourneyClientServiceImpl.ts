@@ -339,6 +339,18 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     return filtered;
   }
 
+  public async deleteTripLeg(tripId: string, legNumber: number): Promise<Journey[]> {
+    if (ApiHttpClient.isBackendConfigured()) {
+      await ApiHttpClient.request(
+        `${ApiEndpoints.TRIP_DETAIL(tripId)}/legs/${legNumber}`,
+        z.unknown(),
+        { method: 'DELETE' },
+      );
+      return this.getTrips();
+    }
+    return this.deleteTrip(tripId);
+  }
+
   public async applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey> {
     if (ApiHttpClient.isBackendConfigured()) {
       await ApiHttpClient.request(ApiEndpoints.DEMO_OVERRIDES(), JourneySchema, {

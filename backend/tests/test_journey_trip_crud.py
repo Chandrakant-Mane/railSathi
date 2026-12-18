@@ -81,6 +81,14 @@ def test_create_list_get_delete_multi_leg_trip(local_cfg: AppConfig) -> None:
     assert detail.status_code == 200
     assert detail.json()["tripId"] == trip_id
 
+    # Delete only Leg 2 -> Leg 1 and Leg 3 (renumbered to Leg 2) remain
+    del_leg = client.delete(f"/api/v1/trips/{trip_id}/legs/2")
+    assert del_leg.status_code == 200
+    after_leg_del = client.get(f"/api/v1/trips/{trip_id}").json()
+    assert after_leg_del["leg1"]["trainNo"] == "11030"
+    assert after_leg_del["leg2"]["trainNo"] == "12110"
+    assert after_leg_del["additionalLegs"] == []
+
     deleted = client.delete(f"/api/v1/trips/{trip_id}")
     assert deleted.status_code == 200
     assert repo.find_by_id("local-user", trip_id) is None

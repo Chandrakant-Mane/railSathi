@@ -21,3 +21,7 @@ class ITripService(ABC):
     @abstractmethod
     def delete_trip(self, user_id: str, trip_id: str) -> None:
         raise NotImplementedError
+
+    @abstractmethod
+    def delete_leg(self, user_id: str, trip_id: str, leg_number: int) -> None:
+        raise NotImplementedError

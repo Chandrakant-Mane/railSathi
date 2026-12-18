@@ -24,6 +24,7 @@ export interface JourneyClientService {
   getSampleTicket(): Promise<ParsedTicket>;
   saveParsedTicketAsJourney(ticket: ParsedTicket, walkPace?: WalkPace): Promise<Journey>;
   deleteTrip(tripId: string): Promise<Journey[]>;
+  deleteTripLeg(tripId: string, legNumber: number): Promise<Journey[]>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;

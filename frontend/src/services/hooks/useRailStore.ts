@@ -30,6 +30,7 @@ interface RailState {
   setDraftTicket: (ticket: ParsedTicket | null) => void;
   saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
   deleteTrip: (tripId: string) => Promise<void>;
+  deleteTripLeg: (tripId: string, legNumber: number) => Promise<void>;
   applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
   acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
   tickSleepEscalation: (tripId: string) => Promise<void>;
@@ -119,6 +120,11 @@ export const useRailStore = create<RailState>((set, get) => ({
 
   deleteTrip: async (tripId) => {
     const trips = await journeyClientService.deleteTrip(tripId);
+    set({ trips });
+  },
+
+  deleteTripLeg: async (tripId, legNumber) => {
+    const trips = await journeyClientService.deleteTripLeg(tripId, legNumber);
     set({ trips });
   },
 
