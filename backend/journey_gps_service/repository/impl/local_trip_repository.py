@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 from pathlib import Path
 from typing import List, Optional
@@ -6,13 +7,15 @@ from typing import List, Optional
 from journey_gps_service.entity.trip_entity import TripEntity
 from journey_gps_service.repository.interfaces.i_trip_repository import ITripRepository
 
+_GLOBAL_FILE_LOCK = threading.RLock()
+
 
 class LocalTripRepository(ITripRepository):
     """Local JSON file repository for Trip CRUD without AWS DynamoDB."""
 
     def __init__(self, file_path: str) -> None:
         self._path = Path(file_path)
-        self._lock = threading.Lock()
+        self._lock = _GLOBAL_FILE_LOCK
 
     def _read_all(self) -> dict:
         if not self._path.is_file():
@@ -24,7 +27,9 @@ class LocalTripRepository(ITripRepository):
 
     def _write_all(self, data: dict) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp_path = self._path.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp_path, self._path)
 
     def save(self, entity: TripEntity) -> TripEntity:
         with self._lock:
