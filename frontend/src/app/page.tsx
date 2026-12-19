@@ -290,13 +290,6 @@ export default function HomePage() {
                   ETA {activeTrip.transferStation} {activeTrip.leg1.estimatedTime}
                 </span>
               </div>
-
-              <span
-                role="status"
-                className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm tabular-nums shrink-0 whitespace-nowrap ${badgeStyles}`}
-              >
-                {activeTrip.transferBufferMin}m Buffer • {activeTrip.riskLabel}
-              </span>
             </Link>
           ) : (
             <div className="bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-md py-gutter-md flex items-center justify-between">

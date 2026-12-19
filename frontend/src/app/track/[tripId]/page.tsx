@@ -139,23 +139,19 @@ export default function IndividualLiveJourneyPage({
         ? 'bg-light-error-container text-light-on-error-container'
         : 'bg-light-amber-container text-light-on-amber-container';
 
+  const routeHeading = trip.corridorSummary.replace(' • Via ', ' → ');
+
   return (
     <>
-      <AppHeader
-        title={trip.corridorSummary.replace(' • Via ', ' → ')}
-        backHref={APP_ROUTES.TRACK}
-        rightSlot={
-          <span
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm"
-          >
-            <span className="w-2 h-2 rounded-full bg-light-emerald" aria-hidden="true" />
-            <span className="tabular-nums">{trip.dataSourceLabel}</span>
-          </span>
-        }
-      />
+      <AppHeader title="Live Tracking" backHref={APP_ROUTES.TRACK} />
 
       <main className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-gutter-lg px-page-margin py-gutter-lg pb-28">
+        <div className="md:col-span-12">
+          <h2 className="font-headline text-title-md text-light-on-surface">
+            {routeHeading}
+          </h2>
+        </div>
+
         <section className="md:col-span-7">
           <div className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between gap-gutter-sm">
@@ -165,7 +161,9 @@ export default function IndividualLiveJourneyPage({
               <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                 {liveGps
                   ? `${liveGps[0].toFixed(4)}, ${liveGps[1].toFixed(4)}`
-                  : `${trip.leg1.remainingKm ?? 0} km to ${trip.transferStation}`}
+                  : trip.leg1.remainingKm != null
+                    ? `${trip.leg1.remainingKm} km to ${trip.transferStation}`
+                    : trip.transferStation}
               </span>
             </div>
 
@@ -194,12 +192,6 @@ export default function IndividualLiveJourneyPage({
               <h2 className="font-title text-title-md text-light-on-surface">
                 Connection Timeline
               </h2>
-              <span
-                role="status"
-                className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm ${badgeStyle}`}
-              >
-                {trip.riskLabel}
-              </span>
             </div>
 
             <div className="flex flex-col gap-gutter-xs bg-light-surface-container-low rounded-md p-gutter-md">
@@ -210,8 +202,10 @@ export default function IndividualLiveJourneyPage({
                 </span>
               </div>
               <p className="font-mono text-mono-sm text-light-amber tabular-nums">
-                ETA {trip.leg1.estimatedTime} ({trip.leg1.statusLabel}) •{' '}
-                {trip.leg1.remainingKm ?? 0} km left
+                ETA {trip.leg1.estimatedTime} ({trip.leg1.statusLabel})
+                {trip.leg1.remainingKm != null && trip.leg1.remainingKm > 0
+                  ? ` • ${trip.leg1.remainingKm} km left`
+                  : ''}
               </p>
             </div>
 
