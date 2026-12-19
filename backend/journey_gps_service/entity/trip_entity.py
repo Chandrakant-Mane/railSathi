@@ -35,6 +35,12 @@ class JourneyDTO(BaseModel):
     transferStation: str
     transferStationCode: str
     walkPace: Literal["SOLO_LIGHT", "STANDARD", "FAMILY_HEAVY"] = "STANDARD"
+    wakeLeadMin: int = 20
+    activeLegNumber: int = 1
+    destStation: Optional[str] = None
+    destLat: float = 18.5289
+    destLng: float = 73.8744
+    isAwake: bool = False
     liveSpeedKmh: float = 0.0
     liveDelayMinutes: int = 0
     updatedAgoLabel: str = "Saved just now"
@@ -51,3 +57,11 @@ class TripEntity(JourneyDTO):
     journeyEndDate: Optional[str] = None
     ttlEpoch: Optional[int] = None
     createdAtIst: str = ""
+    lastLat: Optional[float] = None
+    lastLng: Optional[float] = None
+    lastSpeedKmh: Optional[float] = None
+    lastGpsAt: Optional[str] = None
+    lastEtaMins: Optional[float] = None
+    lastDistanceKm: Optional[float] = None
+    trackingMode: str = "GPS"
+    triggerAlarm: bool = False

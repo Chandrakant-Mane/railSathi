@@ -4,7 +4,14 @@ import { ApiEndpoints } from '@/http/ApiEndpoints';
 import { ApiHttpClient } from '@/http/ApiHttpClient';
 import { offlineStoreRepo } from '@/repository/impl/IndexedDbStoreRepositoryImpl';
 import type { SignalMode } from '@/schemas/railSchemas';
-import type { GpsReading, SensorAlarmService } from '@/services/interfaces/SensorAlarmService';
+import type { GpsReading, SensorAlarmService, TelemetryResult } from '@/services/interfaces/SensorAlarmService';
+
+const TelemetryResultSchema = z.object({
+  etaMins: z.number().nullable(),
+  distanceKm: z.number(),
+  mode: z.string(),
+  triggerAlarm: z.boolean(),
+});
 
 export class SensorAlarmServiceImpl implements SensorAlarmService {
   private wakeLockSentinel: WakeLockSentinel | null = null;
@@ -25,12 +32,15 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
     return 'GPS_STRONG';
   }
 
-  public async queueOrSendTelemetry(tripId: string, reading: GpsReading): Promise<void> {
+  public async queueOrSendTelemetry(
+    tripId: string,
+    reading: GpsReading,
+  ): Promise<TelemetryResult | null> {
     if (ApiHttpClient.isBackendConfigured() && typeof navigator !== 'undefined' && navigator.onLine) {
       try {
-        await ApiHttpClient.request(
+        return await ApiHttpClient.request(
           ApiEndpoints.TRACKING_TELEMETRY(tripId),
-          z.unknown(),
+          TelemetryResultSchema,
           {
             method: 'POST',
             body: {
@@ -42,7 +52,6 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
             },
           },
         );
-        return;
       } catch {
         // Queue below if network request fails
       }
@@ -57,6 +66,7 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
       accuracyMeters: reading.accuracyMeters,
       capturedAtEpoch: reading.capturedAtEpoch,
     });
+    return null;
   }
 
   public async requestWakeLock(): Promise<void> {
@@ -95,7 +105,15 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
         this.alarmAudio = new Audio(envConfig.alarmAudioUrl);
         this.alarmAudio.loop = true;
         void this.alarmAudio.play().catch(() => {
-          // Browser autoplay policy may block until tap
+          const unlock = () => {
+            if (this.alarmAudio) {
+              void this.alarmAudio.play().catch(() => {});
+            }
+            window.removeEventListener('pointerdown', unlock);
+            window.removeEventListener('keydown', unlock);
+          };
+          window.addEventListener('pointerdown', unlock, { once: true });
+          window.addEventListener('keydown', unlock, { once: true });
         });
       } catch {
         // Ignore audio setup errors

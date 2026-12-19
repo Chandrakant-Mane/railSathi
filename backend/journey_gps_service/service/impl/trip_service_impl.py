@@ -4,7 +4,17 @@ from typing import List, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from journey_gps_service.dto.gps_update_dto import CreateTripReq
+from journey_gps_service.config.app_config import AppConfig, get_config
+from journey_gps_service.dto.gps_update_dto import (
+    AwakeAckRes,
+    CreateTripReq,
+    GpsUpdateReq,
+    GpsUpdateRes,
+    TrackingMode,
+    TrackingStatusRes,
+    UpdateAlarmReq,
+    UpdateAlarmRes,
+)
 from journey_gps_service.entity.trip_entity import (
     JourneyDTO,
     TrainLegDTO,
@@ -15,9 +25,33 @@ from journey_gps_service.exception.custom_exception import (
     TripException,
 )
 from journey_gps_service.repository.interfaces.i_trip_repository import ITripRepository
+from journey_gps_service.service.helper.haversine_helper import (
+    compute_eta_mins,
+    estimate_dead_reckoning_distance_km,
+    haversine_distance_km,
+)
 from journey_gps_service.service.interfaces.i_trip_service import ITripService
 
 IST = ZoneInfo("Asia/Kolkata")
+
+_STATION_COORDS: dict[str, tuple[float, float]] = {
+    "CSMT": (18.9398, 72.8355),
+    "MUMBAI": (18.9398, 72.8355),
+    "THANE": (19.1860, 72.9756),
+    "PUNE": (18.5289, 73.8744),
+    "SANGLI": (16.8524, 74.5815),
+    "SLI": (16.8524, 74.5815),
+    "KOLHAPUR": (16.7050, 74.2433),
+    "KOP": (16.7050, 74.2433),
+    "BELAGAVI": (15.8497, 74.4977),
+    "BGM": (15.8497, 74.4977),
+    "HUBBALLI": (15.3647, 75.1240),
+    "UBL": (15.3647, 75.1240),
+    "DELHI": (28.6419, 77.2194),
+    "NDLS": (28.6419, 77.2194),
+    "BENGALURU": (12.9781, 77.5697),
+    "SBC": (12.9781, 77.5697),
+}
 
 
 def _extract_station_code(station_name: str) -> str:
@@ -48,15 +82,78 @@ def _extract_journey_date(raw_dt: str) -> Optional[date]:
     return None
 
 
+def _resolve_station_coords(
+    station_name: str,
+    station_code: str,
+    explicit_lat: Optional[float] = None,
+    explicit_lng: Optional[float] = None,
+) -> tuple[float, float]:
+    if explicit_lat is not None and explicit_lng is not None:
+        return explicit_lat, explicit_lng
+    upper_name = (station_name or "").upper()
+    upper_code = (station_code or "").upper()
+    if upper_code in _STATION_COORDS:
+        return _STATION_COORDS[upper_code]
+    for key, coords in _STATION_COORDS.items():
+        if key in upper_name:
+            return coords
+    return (18.5289, 73.8744)
+
+
+def _resolve_active_leg(
+    legs: List[TrainLegDTO], requested_leg_number: Optional[int] = None
+) -> TrainLegDTO:
+    if requested_leg_number is not None:
+        for leg in legs:
+            if leg.legNumber == requested_leg_number:
+                return leg
+    for leg in legs:
+        if leg.onboarded:
+            return leg
+    return legs[0]
+
+
+def _parse_datetime(raw: Optional[str], epoch: Optional[int], fallback: datetime) -> datetime:
+    if raw:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=IST)
+    if epoch is not None:
+        epoch_sec = epoch / 1000.0 if epoch > 1e11 else float(epoch)
+        return datetime.fromtimestamp(epoch_sec, tz=IST)
+    return fallback
+
+
 def _entity_to_dto(entity: TripEntity) -> JourneyDTO:
-    return JourneyDTO(**entity.model_dump(exclude={"userId", "journeyEndDate", "ttlEpoch", "createdAtIst"}))
+    return JourneyDTO(
+        **entity.model_dump(
+            exclude={
+                "userId",
+                "journeyEndDate",
+                "ttlEpoch",
+                "createdAtIst",
+                "lastLat",
+                "lastLng",
+                "lastSpeedKmh",
+                "lastGpsAt",
+                "lastEtaMins",
+                "lastDistanceKm",
+                "trackingMode",
+                "triggerAlarm",
+            }
+        )
+    )
 
 
 class TripServiceImpl(ITripService):
-    """Implements Trip Save, List, Get, Delete, and 2nd-day post-journey auto-cleanup."""
+    """Implements Trip CRUD, active-leg alarm config, Haversine ETA, and Dead-Reckoning."""
 
-    def __init__(self, repository: ITripRepository) -> None:
+    def __init__(
+        self,
+        repository: ITripRepository,
+        config: Optional[AppConfig] = None,
+    ) -> None:
         self._repo = repository
+        self._config = config or get_config()
 
     def create_trip(self, user_id: str, req: CreateTripReq) -> JourneyDTO:
         t = req.ticket
@@ -149,6 +246,13 @@ class TripServiceImpl(ITripService):
             else f"{leg1.fromStation} → {leg1.toStation}"
         )
 
+        all_legs = [leg1, *([leg2] if leg2 else []), *extra_legs]
+        active_leg = _resolve_active_leg(all_legs)
+        dest_lat, dest_lng = _resolve_station_coords(
+            active_leg.toStation, active_leg.toCode, req.destLat, req.destLng
+        )
+        wake_lead = req.wakeLeadMin if req.wakeLeadMin is not None else 20
+
         entity = TripEntity(
             userId=user_id,
             tripId=trip_id,
@@ -161,6 +265,12 @@ class TripServiceImpl(ITripService):
             transferStation=leg1.toStation,
             transferStationCode=leg1.toCode,
             walkPace=req.walkPace,
+            wakeLeadMin=wake_lead,
+            activeLegNumber=active_leg.legNumber,
+            destStation=active_leg.toStation,
+            destLat=dest_lat,
+            destLng=dest_lng,
+            isAwake=False,
             liveSpeedKmh=0.0,
             liveDelayMinutes=0,
             updatedAgoLabel="Saved just now",
@@ -261,3 +371,145 @@ class TripServiceImpl(ITripService):
         entity.journeyEndDate = end_date_str
         entity.ttlEpoch = ttl_epoch
         self._repo.save(entity)
+
+    def update_alarm(
+        self, user_id: str, trip_id: str, req: UpdateAlarmReq
+    ) -> UpdateAlarmRes:
+        entity = self._repo.find_by_id(user_id, trip_id)
+        if not entity:
+            raise TripException(TripErrorCode.TRIP_NOT_FOUND, f"Trip '{trip_id}' not found.")
+
+        all_legs = [
+            entity.leg1,
+            *([entity.leg2] if entity.leg2 else []),
+            *entity.additionalLegs,
+        ]
+        active_leg = _resolve_active_leg(all_legs, req.activeLegNumber)
+        dest_lat, dest_lng = _resolve_station_coords(
+            active_leg.toStation, active_leg.toCode, req.destLat, req.destLng
+        )
+
+        entity.activeLegNumber = active_leg.legNumber
+        entity.destStation = active_leg.toStation
+        entity.destLat = dest_lat
+        entity.destLng = dest_lng
+        entity.wakeLeadMin = req.wakeLeadMin
+        entity.isAwake = False
+        entity.triggerAlarm = False
+        self._repo.save(entity)
+
+        return UpdateAlarmRes(
+            tripId=entity.tripId,
+            activeLegNumber=entity.activeLegNumber,
+            destStation=entity.destStation,
+            destLat=entity.destLat,
+            destLng=entity.destLng,
+            wakeLeadMin=entity.wakeLeadMin,
+            isAwake=entity.isAwake,
+        )
+
+    def ingest_gps(
+        self,
+        user_id: str,
+        trip_id: str,
+        req: GpsUpdateReq,
+        now_dt: Optional[datetime] = None,
+    ) -> GpsUpdateRes:
+        entity = self._repo.find_by_id(user_id, trip_id)
+        if not entity:
+            raise TripException(TripErrorCode.TRIP_NOT_FOUND, f"Trip '{trip_id}' not found.")
+
+        current_dt = now_dt or datetime.now(IST)
+        ping_dt = _parse_datetime(req.timestamp, req.capturedAtEpoch, current_dt)
+        lng = float(req.lng)
+
+        raw_distance_km = haversine_distance_km(req.lat, lng, entity.destLat, entity.destLng)
+        mode = TrackingMode.GPS
+        distance_km = raw_distance_km
+
+        is_poor_accuracy = (
+            req.accuracyMeters is not None
+            and req.accuracyMeters > self._config.gps_poor_accuracy_m
+        )
+        elapsed_mins = 0.0
+        if entity.lastGpsAt:
+            last_dt = _parse_datetime(entity.lastGpsAt, None, current_dt)
+            elapsed_mins = max(0.0, (ping_dt - last_dt).total_seconds() / 60.0)
+
+        is_stale = bool(
+            entity.lastGpsAt and elapsed_mins > self._config.gps_stale_threshold_mins
+        )
+
+        if is_stale or is_poor_accuracy:
+            mode = TrackingMode.DEAD_RECKONING
+            if is_stale and entity.lastLat is not None and entity.lastLng is not None:
+                last_dist_km = haversine_distance_km(
+                    entity.lastLat, entity.lastLng, entity.destLat, entity.destLng
+                )
+                est_speed = (
+                    entity.lastSpeedKmh if entity.lastSpeedKmh is not None else req.speedKmh
+                )
+                est_dist_km = estimate_dead_reckoning_distance_km(
+                    last_dist_km, est_speed, elapsed_mins / 60.0
+                )
+                distance_km = min(raw_distance_km, est_dist_km)
+
+        effective_speed = (
+            req.speedKmh
+            if req.speedKmh > 0
+            else (entity.lastSpeedKmh or 0.0 if mode == TrackingMode.DEAD_RECKONING else 0.0)
+        )
+        eta_mins = compute_eta_mins(distance_km, effective_speed)
+
+        early_mins = (
+            self._config.dead_reckoning_early_mins
+            if mode == TrackingMode.DEAD_RECKONING
+            else 0
+        )
+        trigger_alarm = (
+            not entity.isAwake
+            and eta_mins is not None
+            and eta_mins <= (entity.wakeLeadMin + early_mins)
+        )
+
+        entity.lastLat = req.lat
+        entity.lastLng = lng
+        entity.lastSpeedKmh = req.speedKmh
+        entity.liveSpeedKmh = req.speedKmh
+        entity.lastGpsAt = ping_dt.isoformat(timespec="seconds")
+        entity.lastEtaMins = eta_mins
+        entity.lastDistanceKm = distance_km
+        entity.trackingMode = mode.value
+        entity.triggerAlarm = trigger_alarm
+        self._repo.save(entity)
+
+        return GpsUpdateRes(
+            etaMins=eta_mins,
+            distanceKm=distance_km,
+            mode=mode,
+            triggerAlarm=trigger_alarm,
+        )
+
+    def acknowledge_awake(self, user_id: str, trip_id: str) -> AwakeAckRes:
+        entity = self._repo.find_by_id(user_id, trip_id)
+        if not entity:
+            raise TripException(TripErrorCode.TRIP_NOT_FOUND, f"Trip '{trip_id}' not found.")
+        entity.isAwake = True
+        entity.triggerAlarm = False
+        self._repo.save(entity)
+        return AwakeAckRes(tripId=entity.tripId, userId=entity.userId)
+
+    def get_tracking_status(self, user_id: str, trip_id: str) -> TrackingStatusRes:
+        entity = self._repo.find_by_id(user_id, trip_id)
+        if not entity:
+            raise TripException(TripErrorCode.TRIP_NOT_FOUND, f"Trip '{trip_id}' not found.")
+        return TrackingStatusRes(
+            tripId=entity.tripId,
+            destStation=entity.destStation or entity.leg1.toStation,
+            wakeLeadMin=entity.wakeLeadMin,
+            isAwake=entity.isAwake,
+            triggerAlarm=entity.triggerAlarm,
+            etaMins=entity.lastEtaMins,
+            distanceKm=entity.lastDistanceKm,
+            mode=entity.trackingMode,
+        )

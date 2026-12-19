@@ -28,12 +28,15 @@ export const ApiEndpoints = {
 
   TRIPS: () => buildUrl('/api/v1/trips'),
   TRIP_DETAIL: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}`),
+  TRIP_ALARM: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}/alarm`),
   TRIP_EVALUATE: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}/evaluate`),
   TRIP_TDR: (tripId: string) => buildUrl(`/api/v1/trips/${encodeURIComponent(tripId)}/tdr`),
 
   TRACKING_SESSIONS: () => buildUrl('/api/v1/tracking/sessions'),
   TRACKING_TELEMETRY: (tripId: string) =>
     buildUrl(`/api/v1/tracking/${encodeURIComponent(tripId)}/telemetry`),
+  TRACKING_STATUS: (tripId: string) =>
+    buildUrl(`/api/v1/tracking/${encodeURIComponent(tripId)}/status`),
   TRACKING_ACK: (tripId: string) =>
     buildUrl(`/api/v1/tracking/${encodeURIComponent(tripId)}/acknowledgements`),
 

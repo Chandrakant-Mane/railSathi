@@ -1,197 +1,484 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { z } from 'zod';
+import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
-import { IndiaRailMap } from '@/components/map/IndiaRailMap';
+import { BottomTabBar } from '@/components/nav/BottomTabBar';
+import { ApiEndpoints } from '@/http/ApiEndpoints';
+import { ApiHttpClient } from '@/http/ApiHttpClient';
 import { useAdaptiveGps } from '@/services/hooks/useAdaptiveGps';
 import { useRailStore } from '@/services/hooks/useRailStore';
 import { useWakeAlarm } from '@/services/hooks/useWakeAlarm';
-import { formatCountdownMMSS } from '@/util/timeFormatUtil';
+import { formatEtaDuration } from '@/util/timeFormatUtil';
+
+const TrackingStatusSchema = z.object({
+  tripId: z.string(),
+  destStation: z.string().optional(),
+  wakeLeadMin: z.number(),
+  isAwake: z.boolean(),
+  triggerAlarm: z.boolean(),
+  etaMins: z.number().nullable().optional(),
+});
 
 export default function WakeUpAlarmPage() {
   const {
+    trips,
     sleepSession,
-    activeGeometry,
+    activeTripId,
+    setDestinationAlarm,
     acknowledgeSleepAlarm,
-    tickSleepEscalation,
   } = useRailStore();
 
+  const tripId = activeTripId ?? trips[0]?.tripId ?? sleepSession?.tripId ?? '';
+  const activeTrip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
+
   const gps = useAdaptiveGps(
-    sleepSession?.tripId ?? null,
+    tripId || null,
     sleepSession ? [sleepSession.targetLat, sleepSession.targetLon] : null,
-    sleepSession?.signalMode ?? 'DEAD_RECKONING',
+    sleepSession?.signalMode ?? 'GPS_STRONG',
   );
+
+  const [leadMin, setLeadMin] = useState<number>(
+    sleepSession?.wakeLeadMin ?? envConfig.defaultWakeLeadMin,
+  );
+  const [savingAlarm, setSavingAlarm] = useState(false);
+  const [alarmArmedNotice, setAlarmArmedNotice] = useState(false);
+  const [isRingingMode, setIsRingingMode] = useState(false);
+  const [triggeredTripId, setTriggeredTripId] = useState<string | null>(null);
+  const [backendDestStation, setBackendDestStation] = useState<string | null>(null);
+  const [backendEtaMin, setBackendEtaMin] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Interactive slide-to-awake state
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [slidePct, setSlidePct] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    if (sleepSession?.wakeLeadMin) {
+      setLeadMin(sleepSession.wakeLeadMin);
+    }
+  }, [sleepSession?.wakeLeadMin]);
+
+  // Poll backend tracking status so side-by-side PowerShell/API GPS pings immediately trigger the UI alarm
+  useEffect(() => {
+    if (!ApiHttpClient.isBackendConfigured()) {
+      return;
+    }
+    let cancelled = false;
+    const checkStatus = async () => {
+      try {
+        const remoteTrips = await ApiHttpClient.request(
+          ApiEndpoints.TRIPS(),
+          z.array(z.object({ tripId: z.string() })),
+        );
+        const candidateIds = Array.from(
+          new Set([
+            ...(activeTripId ? [activeTripId] : []),
+            ...[...remoteTrips].reverse().map((t) => t.tripId),
+          ]),
+        );
+        if (candidateIds.length === 0 || cancelled) return;
+
+        for (const candidateId of candidateIds) {
+          const status = await ApiHttpClient.request(
+            ApiEndpoints.TRACKING_STATUS(candidateId),
+            TrackingStatusSchema,
+          );
+          if (cancelled) return;
+          if (status.destStation) {
+            setBackendDestStation(status.destStation);
+          }
+          if (status.triggerAlarm && !status.isAwake) {
+            if (status.etaMins !== undefined && status.etaMins !== null) {
+              setBackendEtaMin(Math.max(1, Math.round(status.etaMins)));
+            }
+            setTriggeredTripId(candidateId);
+            setIsRingingMode(true);
+            return;
+          }
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    };
+    void checkStatus();
+    const timer = setInterval(() => void checkStatus(), 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeTripId]);
+
+  const effectiveEtaMin =
+    backendEtaMin !== null
+      ? backendEtaMin
+      : gps.etaMins !== null
+        ? Math.max(1, Math.round(gps.etaMins))
+        : gps.distanceToTargetKm !== null
+          ? Math.max(
+              1,
+              Math.round((gps.distanceToTargetKm / Math.max(20, gps.speedKmh || 60)) * 60),
+            )
+          : (sleepSession?.arrivingInMin ?? 10);
 
   const isDeadReckoning =
     (sleepSession?.signalMode ?? gps.signalMode) === 'DEAD_RECKONING';
-
-  useWakeAlarm(Boolean(sleepSession), Boolean(sleepSession?.acknowledged));
+  const triggerWindowMin = leadMin + (isDeadReckoning ? 10 : 0);
 
   useEffect(() => {
-    if (!sleepSession || sleepSession.acknowledged) return;
-    const timer = setInterval(() => {
-      void tickSleepEscalation(sleepSession.tripId);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [sleepSession, tickSleepEscalation]);
+    if (sleepSession?.acknowledged) return;
+    if (
+      gps.triggerAlarm ||
+      (gps.distanceToTargetKm !== null && effectiveEtaMin <= triggerWindowMin)
+    ) {
+      setIsRingingMode(true);
+    }
+  }, [
+    sleepSession?.acknowledged,
+    gps.triggerAlarm,
+    gps.distanceToTargetKm,
+    effectiveEtaMin,
+    triggerWindowMin,
+  ]);
 
-  if (!sleepSession) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-gutter-xl">
-        <span className="font-body text-body-md text-light-on-surface-variant">
-          Loading Sleep Guardian…
-        </span>
-      </div>
-    );
-  }
+  const shouldPlaySound = isRingingMode && !Boolean(sleepSession?.acknowledged && slidePct >= 85);
+  useWakeAlarm(shouldPlaySound, !shouldPlaySound);
+
+  const handleSetAlarm = async () => {
+    setSavingAlarm(true);
+    setAlarmArmedNotice(false);
+    try {
+      await setDestinationAlarm(tripId, leadMin);
+      setAlarmArmedNotice(true);
+    } finally {
+      setSavingAlarm(false);
+    }
+  };
+
+  const handleConfirmAwake = async () => {
+    setSlidePct(100);
+    await acknowledgeSleepAlarm(triggeredTripId ?? tripId);
+    setTriggeredTripId(null);
+    setSlidePct(0);
+    setIsRingingMode(false);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || !trackRef.current || sleepSession?.acknowledged) return;
+    const rect = trackRef.current.getBoundingClientRect();
+    const usableWidth = Math.max(1, rect.width - 56);
+    const offset = Math.min(usableWidth, Math.max(0, e.clientX - rect.left - 28));
+    const pct = Math.round((offset / usableWidth) * 100);
+    setSlidePct(pct);
+    if (pct >= 85) {
+      setDragging(false);
+      void handleConfirmAwake();
+    }
+  };
+
+  const handlePointerUp = () => {
+    if (!dragging) return;
+    setDragging(false);
+    if (slidePct < 85 && !sleepSession?.acknowledged) {
+      setSlidePct(0);
+    }
+  };
+
+  const finalDestination =
+    backendDestStation ??
+    (activeTrip?.leg2?.toStation || activeTrip?.leg1.toStation) ??
+    sleepSession?.targetStationName ??
+    'Destination';
+
+  const sliderPercent = ((leadMin - 5) / (60 - 5)) * 100;
 
   return (
-    <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col justify-between relative overflow-hidden">
-      <section
-        aria-label="Estimated train location map"
-        className="relative min-h-[55vh] w-full bg-light-surface-container-low overflow-hidden flex flex-col"
-      >
-        <IndiaRailMap
-          geometry={activeGeometry}
-          liveGpsCoords={gps.coords}
-          signalMode={sleepSession.signalMode}
-          uncertaintyKm={sleepSession.uncertaintyKm}
-          highlightStationCode={sleepSession.targetStationCode}
-        />
-
-        <div className="relative z-10 px-page-margin pt-gutter-lg flex justify-center pointer-events-none">
-          <div
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-amber-container text-light-on-amber-container border border-light-amber/40 shadow-md font-label text-label-sm"
+    <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col">
+      <header className="sticky top-0 z-20 bg-light-surface-container-lowest/95 backdrop-blur-md border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <span
+            className="material-symbols-outlined text-headline-md text-light-primary"
+            style={{ fontVariationSettings: "'FILL' 1" }}
+            aria-hidden="true"
           >
-            <span>
-              {isDeadReckoning
-                ? '▲ GPS Weak · Dead-Reckoning Active'
-                : '● GPS Strong · Live Tracking'}
-            </span>
-          </div>
+            bedtime
+          </span>
+          <h1 className="font-headline text-title-lg text-light-on-surface truncate">
+            Sleep Guardian
+          </h1>
         </div>
-      </section>
+        <Link
+          href={APP_ROUTES.HOME}
+          aria-label="Back to home"
+          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
+        >
+          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+            arrow_back
+          </span>
+          <span>Back</span>
+        </Link>
+      </header>
 
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="alarm-sheet-title"
-        className="relative z-20 -mt-gutter-xl w-full bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant px-page-margin pt-gutter-md pb-gutter-xl shadow-lg flex flex-col gap-gutter-lg"
-      >
-        <div
-          className="w-10 h-1 rounded-full bg-light-surface-container-high mx-auto"
-          aria-hidden="true"
-        />
+      <main className="flex-1 px-page-margin py-gutter-xl pb-28 flex flex-col justify-center">
+        {!isRingingMode ? (
+          <section
+            aria-label="Location Alarms Setup"
+            className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-xl shadow-sm flex flex-col gap-gutter-xl relative"
+          >
+            <header className="flex items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-md">
+                <span className="w-11 h-11 rounded-full bg-light-primary-container text-light-primary flex items-center justify-center shrink-0">
+                  <span
+                    className="material-symbols-outlined text-headline-md"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                    aria-hidden="true"
+                  >
+                    notifications
+                  </span>
+                </span>
+                <h2 className="font-headline text-title-lg text-light-on-surface">
+                  Location Alarms
+                </h2>
+              </div>
 
-        <header className="flex items-start justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-md min-w-0">
-            <span className="w-11 h-11 rounded-full bg-light-primary-container text-light-primary border border-light-primary/20 flex items-center justify-center shrink-0">
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Alarm options"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    more_vert
+                  </span>
+                </button>
+                {menuOpen && (
+                  <div className="absolute right-0 mt-1 w-44 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg shadow-md py-1 z-30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setSlidePct(0);
+                        setIsRingingMode(true);
+                        void setDestinationAlarm(tripId, leadMin);
+                      }}
+                      className="w-full text-left px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
+                    >
+                      Preview Wake-Up Alarm
+                    </button>
+                  </div>
+                )}
+              </div>
+            </header>
+
+            <div className="flex flex-col gap-gutter-sm">
+              <span className="font-label text-label-lg text-light-primary">When</span>
+              <div className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+                {leadMin} minutes before
+              </div>
+              <div className="inline-flex items-center gap-gutter-xs text-light-on-surface-variant font-label text-label-md">
+                <span
+                  className="material-symbols-outlined text-title-sm text-light-primary"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                  aria-hidden="true"
+                >
+                  location_on
+                </span>
+                <span className="truncate">{finalDestination}</span>
+              </div>
+
+              <div className="pt-gutter-sm">
+                <input
+                  type="range"
+                  min={5}
+                  max={60}
+                  step={5}
+                  value={leadMin}
+                  aria-label="Minutes before destination to trigger alarm"
+                  onChange={(e) => {
+                    setLeadMin(Number(e.target.value));
+                    setAlarmArmedNotice(false);
+                  }}
+                  style={{
+                    background: `linear-gradient(to right, #5B4FE9 ${sliderPercent}%, #E5E1F5 ${sliderPercent}%)`,
+                  }}
+                  className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-light-primary"
+                />
+                <div className="flex items-center justify-between pt-gutter-sm font-label text-label-md text-light-on-surface-variant tabular-nums">
+                  <span>5 min</span>
+                  <span>60 min</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-light-primary-container/45 border border-light-primary/15 px-gutter-md py-gutter-md flex items-center gap-gutter-md">
+              <span className="w-7 h-7 rounded-full border border-light-primary text-light-primary flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                  info
+                </span>
+              </span>
+              <p className="font-body text-body-sm text-light-on-surface-variant leading-snug">
+                Applies to your journey&apos;s final destination (across all connecting legs)
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-gutter-sm">
+              <button
+                type="button"
+                disabled={savingAlarm}
+                onClick={() => void handleSetAlarm()}
+                className="w-full rounded-full py-gutter-md px-gutter-lg bg-light-primary text-light-on-primary font-label text-label-lg shadow-md hover:opacity-95 transition-opacity flex items-center justify-center gap-gutter-sm disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  notifications
+                </span>
+                <span>{savingAlarm ? 'Setting Alarm…' : 'Set Destination Alarm'}</span>
+              </button>
+
+              {alarmArmedNotice && (
+                <p
+                  role="status"
+                  className="text-center font-label text-label-sm text-light-emerald"
+                >
+                  Alarm armed for {leadMin} min before current destination
+                </p>
+              )}
+            </div>
+          </section>
+        ) : (
+          <section
+            aria-label="Active Wake-Up Alarm"
+            className="flex flex-col items-center gap-gutter-xl text-center"
+          >
+            <div className="flex flex-col items-center gap-gutter-sm">
+              <h2 className="font-headline text-display-sm text-light-on-surface">
+                Wake-Up Alarm!
+              </h2>
+              <div className="w-40 h-40 rounded-full bg-light-primary/20 border border-light-primary/30 flex items-center justify-center my-gutter-sm shadow-sm">
+                <span
+                  className="material-symbols-outlined leading-none text-light-primary animate-bounce"
+                  style={{ fontSize: '88px', fontVariationSettings: "'FILL' 1" }}
+                  aria-hidden="true"
+                >
+                  alarm
+                </span>
+              </div>
+              <p className="font-body text-title-md text-light-on-surface-variant">
+                Your destination is near
+              </p>
+            </div>
+
+            <div className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-lg shadow-sm flex items-center justify-between gap-gutter-md text-left">
+              <div className="flex items-center gap-gutter-md min-w-0">
+                <span
+                  className="material-symbols-outlined text-headline-lg text-light-primary shrink-0"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                  aria-hidden="true"
+                >
+                  location_on
+                </span>
+                <div className="flex flex-col gap-gutter-xs min-w-0">
+                  <span className="font-title text-title-md text-light-on-surface truncate">
+                    Your {finalDestination} is near
+                  </span>
+                  <span className="font-body text-body-md text-light-on-surface-variant tabular-nums">
+                    Arrives in{' '}
+                    <span className="font-title text-light-primary">
+                      ~ {formatEtaDuration(effectiveEtaMin)}
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="pl-gutter-md border-l border-light-outline-variant flex items-center justify-center shrink-0">
+                <span
+                  className="material-symbols-outlined text-headline-lg text-light-primary"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                  aria-hidden="true"
+                >
+                  train
+                </span>
+              </div>
+            </div>
+
+            <div
+              ref={trackRef}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onClick={() => {
+                if (!dragging && !sleepSession?.acknowledged) {
+                  void handleConfirmAwake();
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  void handleConfirmAwake();
+                }
+              }}
+              aria-label="Slide to confirm I'm Awake"
+              className={`relative w-full h-14 rounded-full p-1.5 flex items-center shadow-md select-none cursor-pointer transition-colors duration-state-change ease-state-change ${
+                sleepSession?.acknowledged ? 'bg-light-emerald' : 'bg-light-primary'
+              }`}
+            >
+              <div
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (!sleepSession?.acknowledged) setDragging(true);
+                }}
+                style={{
+                  transform: `translateX(${
+                    sleepSession?.acknowledged ? 0 : Math.min(slidePct * 2.2, 220)
+                  }px)`,
+                }}
+                className="w-11 h-11 rounded-full bg-light-surface-container-lowest text-light-primary flex items-center justify-center shrink-0 shadow-sm transition-transform"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  {sleepSession?.acknowledged ? 'check' : 'arrow_forward'}
+                </span>
+              </div>
+
+              <span className="flex-1 text-center font-label text-label-lg text-light-on-primary pr-8">
+                {sleepSession?.acknowledged
+                  ? "Confirmed — I'm Awake!"
+                  : "Slide to confirm I'm Awake →"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-center gap-gutter-xs text-light-on-surface-variant">
               <span
-                className="material-symbols-outlined text-headline-md"
+                className="material-symbols-outlined text-title-md text-light-emerald"
                 style={{ fontVariationSettings: "'FILL' 1" }}
                 aria-hidden="true"
               >
-                notifications_active
+                verified_user
               </span>
-            </span>
-            <div className="flex flex-col gap-gutter-xs min-w-0">
-              <h1
-                id="alarm-sheet-title"
-                className="font-headline text-title-md text-light-on-surface text-balance"
+              <span className="font-body text-body-md">Stay safe. Happy Journey!</span>
+            </div>
+
+            {sleepSession?.acknowledged && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSlidePct(0);
+                  setIsRingingMode(false);
+                }}
+                className="font-label text-label-md text-light-primary underline underline-offset-4"
               >
-                Wake-Up Alarm — Approaching {sleepSession.targetStationName.split(' ')[0]}
-              </h1>
-              <span className="font-label text-label-sm text-light-primary tabular-nums">
-                {sleepSession.trainTitle} · {sleepSession.coachLabel}
-              </span>
-            </div>
-          </div>
-          <Link
-            href={APP_ROUTES.TRACK_DETAIL(sleepSession.tripId)}
-            aria-label="Dismiss alarm"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-outline hover:text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              close
-            </span>
-          </Link>
-        </header>
-
-        <div className="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-          <div className="flex items-center justify-between gap-gutter-sm">
-            <div className="flex items-center gap-gutter-xs text-light-on-surface-variant">
-              <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
-                location_on
-              </span>
-              <span className="font-label text-label-md">Target Station:</span>
-            </div>
-            <span className="font-title text-label-lg text-light-on-surface text-right">
-              {sleepSession.targetStationName}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-gutter-sm">
-            <div className="flex items-center gap-gutter-xs text-light-on-surface-variant">
-              <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
-                schedule
-              </span>
-              <span className="font-label text-label-md">Arriving in:</span>
-            </div>
-            <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container text-light-primary font-label text-label-md tabular-nums">
-              ~{sleepSession.arrivingInMin} mins
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
-            <div className="flex items-center gap-gutter-xs text-light-on-surface-variant">
-              <span className="material-symbols-outlined text-title-md text-light-amber" aria-hidden="true">
-                sensors
-              </span>
-              <span className="font-label text-label-md">Signal Mode:</span>
-            </div>
-            <span className="font-label text-label-md text-light-amber text-right">
-              {sleepSession.signalModeLabel}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col items-center gap-gutter-sm">
-          <button
-            type="button"
-            onClick={() => void acknowledgeSleepAlarm(sleepSession.tripId)}
-            className={`w-full rounded-full p-gutter-xs flex items-center justify-between gap-gutter-sm shadow-md hover:opacity-95 transition-colors duration-state-change ease-state-change text-light-on-primary ${
-              sleepSession.acknowledged ? 'bg-light-emerald' : 'bg-light-primary'
-            }`}
-          >
-            <span className="w-11 h-11 rounded-full bg-light-surface-container-lowest text-light-primary flex items-center justify-center shrink-0 shadow-sm">
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                {sleepSession.acknowledged ? 'check' : 'arrow_forward'}
-              </span>
-            </span>
-            <span className="font-label text-label-lg flex-1 text-center pr-11">
-              {sleepSession.acknowledged
-                ? 'Confirmed — Have a safe arrival!'
-                : "Slide to confirm I'm Awake →"}
-            </span>
-          </button>
-
-          <p className="font-body text-body-sm text-light-on-surface-variant text-center tabular-nums">
-            {sleepSession.acknowledged ? (
-              'Emergency escalation cancelled • Cab Gate 2 unlocked'
-            ) : (
-              <>
-                Alerting Emergency Contact in{' '}
-                <span className="font-label text-label-md text-light-error">
-                  {formatCountdownMMSS(sleepSession.escalationSecondsLeft)}
-                </span>{' '}
-                if not dismissed
-              </>
+                Back to Location Alarms
+              </button>
             )}
-          </p>
-        </div>
-      </section>
+          </section>
+        )}
+      </main>
+
+      <BottomTabBar />
     </div>
   );
 }
