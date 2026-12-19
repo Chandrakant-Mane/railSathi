@@ -18,8 +18,12 @@ export const ApiEndpoints = {
         simMode ? `&simMode=${encodeURIComponent(simMode)}` : ''
       }`,
     ),
-  TRAIN_GEOMETRY: (trainNo: string) =>
-    buildUrl(`/api/v1/rail/trains/${encodeURIComponent(trainNo)}/geometry`),
+  TRAIN_GEOMETRY: (trainNo: string, to?: string) =>
+    buildUrl(
+      `/api/v1/rail/trains/${encodeURIComponent(trainNo)}/geometry${
+        to ? `?to=${encodeURIComponent(to)}` : ''
+      }`,
+    ),
   TRAINS_BETWEEN: (from: string, to: string, afterEpoch: number, filter = 'ALL') =>
     buildUrl(
       `/api/v1/rail/trains/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&afterEpoch=${afterEpoch}&filter=${encodeURIComponent(filter)}`,

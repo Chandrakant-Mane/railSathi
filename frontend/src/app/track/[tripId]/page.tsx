@@ -2,11 +2,13 @@
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { IndiaRailMap } from '@/components/map/IndiaRailMap';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
+import type { RouteGeometry } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
 const DEMO_DELAY_STEPS = [20, 45, 0] as const;
@@ -17,13 +19,54 @@ export default function IndividualLiveJourneyPage({
   params: Promise<{ tripId: string }>;
 }) {
   const { tripId } = use(params);
+  const searchParams = useSearchParams();
+  const legParam = Number(searchParams.get('leg') ?? '1');
   const { trips, activeGeometry, setActiveTripId, applyDemoDelay } = useRailStore();
   const [stepIdx, setStepIdx] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
   const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>('Locating…');
+  const [selectedLegGeometry, setSelectedLegGeometry] = useState<RouteGeometry | null>(null);
+  const [insideTrain, setInsideTrain] = useState(false);
 
   const trip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
+  const allLegs = trip
+    ? [trip.leg1, ...(trip.leg2 ? [trip.leg2] : []), ...(trip.additionalLegs ?? [])]
+    : [];
+  const selectedLeg = allLegs.find((l) => l.legNumber === legParam) ?? trip?.leg1 ?? null;
+
+  useEffect(() => {
+    if (!selectedLeg || !envConfig.apiBaseUrl) {
+      setSelectedLegGeometry(null);
+      return;
+    }
+    let cancelled = false;
+    const loadLegGeom = async () => {
+      try {
+        const query = selectedLeg.toStation
+          ? `?to=${encodeURIComponent(selectedLeg.toStation)}`
+          : '';
+        const res = await fetch(
+          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/geometry${query}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (!cancelled && data?.trainNo) {
+          setSelectedLegGeometry(data as RouteGeometry);
+        }
+      } catch {
+        // Keep last valid geometry
+      }
+    };
+    void loadLegGeom();
+    const timer = setInterval(() => void loadLegGeom(), 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [selectedLeg?.trainNo, selectedLeg?.toStation]);
 
   useEffect(() => {
     if (tripId) {
@@ -111,14 +154,41 @@ export default function IndividualLiveJourneyPage({
             <div className="relative w-full h-64 md:h-96 bg-light-surface-container-low rounded-md overflow-hidden">
               <IndiaRailMap
                 geometry={
-                  activeGeometry && activeGeometry.trainNo === trip.leg1.trainNo
-                    ? activeGeometry
-                    : null
+                  selectedLegGeometry &&
+                  selectedLeg &&
+                  selectedLegGeometry.trainNo === selectedLeg.trainNo
+                    ? selectedLegGeometry
+                    : activeGeometry &&
+                        selectedLeg &&
+                        activeGeometry.trainNo === selectedLeg.trainNo
+                      ? activeGeometry
+                      : null
                 }
                 liveGpsCoords={liveGps}
-                highlightStationCode={trip.transferStationCode}
+                preferUserGps={insideTrain}
+                highlightStationCode={
+                  selectedLeg && selectedLeg.legNumber > 1
+                    ? undefined
+                    : trip.transferStationCode
+                }
                 compact
               />
+              <button
+                type="button"
+                onClick={() => setInsideTrain((prev) => !prev)}
+                aria-pressed={insideTrain}
+                className={`absolute bottom-3 right-14 z-10 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full border shadow-sm font-label text-label-sm whitespace-nowrap transition-colors ${
+                  insideTrain
+                    ? 'bg-light-primary text-light-on-primary border-light-primary'
+                    : 'bg-light-surface-container-lowest/95 text-light-on-surface border-light-outline-variant'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${insideTrain ? 'bg-light-on-primary' : 'bg-light-outline'}`}
+                  aria-hidden="true"
+                />
+                <span>{insideTrain ? 'Inside Train: ON (GPS)' : 'Inside this train?'}</span>
+              </button>
             </div>
           </div>
         </section>

@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: RailSaathi LLD 4 - RailRadar & Availability Service (Lambda + HTTP API + DynamoDB)
+
+Parameters:
+  RailRadarApiKeyParam:
+    Type: String
+    Default: /railsaathi/prod/railradar-api-key
+    Description: SSM Parameter Store path for RailRadar API key (SecureString)
+
+Resources:
+  RailCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: RailCacheTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: cacheKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cacheKey
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  RailRadarHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - X-Correlation-Id
+
+  RailRadarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: railsaathi-railradar-service
+      Runtime: python3.12
+      Handler: railradar_service.main.lambda_handler
+      CodeUri: ..
+      MemorySize: 256
+      Timeout: 15
+      Environment:
+        Variables:
+          RAILRADAR_BASE_URL: https://api.railradar.in
+          RAILRADAR_API_KEY_PARAM: !Ref RailRadarApiKeyParam
+          RAILRADAR_TIMEOUT_SEC: "5"
+          RAILRADAR_MAX_RETRIES: "1"
+          CACHE_BACKEND: dynamodb
+          DYNAMODB_RAIL_CACHE_TABLE: !Ref RailCacheTable
+          CACHE_TTL_SECONDS: "300"
+          ROUTE_CACHE_TTL_SECONDS: "86400"
+          APP_TIMEZONE: Asia/Kolkata
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RailCacheTable
+        - SSMParameterReadPolicy:
+            ParameterName: railsaathi/prod/railradar-api-key
+      Events:
+        ProxyApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailRadarHttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API Gateway endpoint URL
+    Value: !Sub "https://${RailRadarHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  RailCacheTableName:
+    Description: DynamoDB RailCacheTable name
+    Value: !Ref RailCacheTable

@@ -85,7 +85,7 @@ export default function TrackJourneysPage() {
                   key={`${trip.tripId}-leg-${leg.legNumber}`}
                   className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md hover:border-light-primary transition-colors duration-state-change ease-state-change"
                 >
-                  <Link href={APP_ROUTES.TRACK_DETAIL(trip.tripId)} className="flex flex-col gap-gutter-md">
+                  <Link href={`${APP_ROUTES.TRACK_DETAIL(trip.tripId)}?leg=${leg.legNumber}`} className="flex flex-col gap-gutter-md">
                     <header className="flex items-start justify-between gap-gutter-sm">
                       <div className="flex flex-col gap-gutter-xs">
                         <h2 className="font-title text-title-md text-light-on-surface">
@@ -148,7 +148,7 @@ export default function TrackJourneysPage() {
                         <span>{deletingId === `${trip.tripId}-${leg.legNumber}` ? 'Removing…' : 'Remove'}</span>
                       </button>
                       <Link
-                        href={APP_ROUTES.TRACK_DETAIL(trip.tripId)}
+                        href={`${APP_ROUTES.TRACK_DETAIL(trip.tripId)}?leg=${leg.legNumber}`}
                         className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:opacity-90 transition-opacity"
                       >
                         <span>Track</span>

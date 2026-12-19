@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
@@ -8,11 +9,163 @@ import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { useAuthStore } from '@/services/hooks/useAuthStore';
 import { useAdaptiveGps } from '@/services/hooks/useAdaptiveGps';
 import { useRailStore } from '@/services/hooks/useRailStore';
+import type { RouteGeometry } from '@/schemas/railSchemas';
 
 export default function HomePage() {
   const authUser = useAuthStore((s) => s.user);
   const { trips, activeTripId, activeGeometry, profile, loading } = useRailStore();
   const activeTrip = trips.find((t) => t.tripId === activeTripId) ?? trips[0] ?? null;
+
+  const [railLive, setRailLive] = useState<{
+    avgSpeedKmh: number;
+    delayMinutes: number;
+    currentStationName: string;
+    status: string;
+    legNumber: number;
+  } | null>(null);
+  const [leg1Geometry, setLeg1Geometry] = useState<RouteGeometry | null>(null);
+  const [leg2Geometry, setLeg2Geometry] = useState<RouteGeometry | null>(null);
+  const [insideTrain, setInsideTrain] = useState(false);
+
+  const pollIntervalMs = 30_000;
+
+  useEffect(() => {
+    const leg1TrainNo = activeTrip?.leg1?.trainNo;
+    const leg1To = activeTrip?.leg1?.toStation;
+    if (!leg1TrainNo || !envConfig.apiBaseUrl) {
+      setLeg1Geometry(null);
+      return;
+    }
+    let cancelled = false;
+    const loadLeg1 = async () => {
+      try {
+        const query = leg1To ? `?to=${encodeURIComponent(leg1To)}` : '';
+        const res = await fetch(
+          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(leg1TrainNo)}/geometry${query}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (!cancelled && data?.trainNo) {
+          setLeg1Geometry(data as RouteGeometry);
+        }
+      } catch {
+        // Keep last valid geometry on transient error
+      }
+    };
+    void loadLeg1();
+    const timer = setInterval(() => void loadLeg1(), pollIntervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeTrip?.leg1?.trainNo, activeTrip?.leg1?.toStation]);
+
+  useEffect(() => {
+    const leg2TrainNo = activeTrip?.leg2?.trainNo;
+    const leg2To = activeTrip?.leg2?.toStation;
+    if (!leg2TrainNo || !envConfig.apiBaseUrl) {
+      setLeg2Geometry(null);
+      return;
+    }
+    let cancelled = false;
+    const loadLeg2 = async () => {
+      try {
+        const query = leg2To ? `?to=${encodeURIComponent(leg2To)}` : '';
+        const res = await fetch(
+          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(leg2TrainNo)}/geometry${query}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (!cancelled && data?.trainNo) {
+          setLeg2Geometry(data as RouteGeometry);
+        }
+      } catch {
+        // Keep last valid geometry on transient error
+      }
+    };
+    void loadLeg2();
+    const timer = setInterval(() => void loadLeg2(), pollIntervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeTrip?.leg2?.trainNo, activeTrip?.leg2?.toStation]);
+
+  useEffect(() => {
+    const leg1TrainNo = activeTrip?.leg1?.trainNo;
+    const leg2TrainNo = activeTrip?.leg2?.trainNo;
+    if ((!leg1TrainNo && !leg2TrainNo) || !envConfig.apiBaseUrl) {
+      setRailLive(null);
+      return;
+    }
+    let cancelled = false;
+
+    const fetchTrainLive = async (trainNo: string) => {
+      const res = await fetch(
+        `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(trainNo)}/live`,
+        { cache: 'no-store' },
+      );
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json?.data ?? json;
+    };
+
+    const loadLive = async () => {
+      try {
+        const [data1, data2] = await Promise.all([
+          leg1TrainNo ? fetchTrainLive(leg1TrainNo).catch(() => null) : Promise.resolve(null),
+          leg2TrainNo ? fetchTrainLive(leg2TrainNo).catch(() => null) : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const status1 = String(data1?.status ?? '').toLowerCase();
+        const status2 = String(data2?.status ?? '').toLowerCase();
+        const leg1Done =
+          !data1 ||
+          status1 === 'completed' ||
+          status1 === 'arrived' ||
+          status1 === 'cancelled' ||
+          status1 === 'not-running';
+        const leg2Active =
+          data2 &&
+          (status2 === 'running' || status2 === 'delayed' || status2 === 'live');
+
+        // Shift live speed/delay calculation to Leg 2 once Leg 1 finishes or Leg 2 is actively running
+        const chosen = leg2Active && (leg1Done || Number(data1?.avgSpeedKmh ?? 0) === 0)
+          ? { data: data2, legNumber: activeTrip?.leg2?.legNumber ?? 2 }
+          : leg1Done && data2
+            ? { data: data2, legNumber: activeTrip?.leg2?.legNumber ?? 2 }
+            : data1
+              ? { data: data1, legNumber: activeTrip?.leg1?.legNumber ?? 1 }
+              : data2
+                ? { data: data2, legNumber: activeTrip?.leg2?.legNumber ?? 2 }
+                : null;
+
+        if (chosen && typeof chosen.data?.avgSpeedKmh === 'number') {
+          setRailLive({
+            avgSpeedKmh: Math.round(chosen.data.avgSpeedKmh),
+            delayMinutes: Number(chosen.data.delayMinutes ?? 0),
+            currentStationName: String(chosen.data.currentStationName ?? ''),
+            status: String(chosen.data.status ?? ''),
+            legNumber: chosen.legNumber,
+          });
+        }
+      } catch {
+        // Fallback to GPS / trip record
+      }
+    };
+    void loadLive();
+    const timer = setInterval(() => void loadLive(), pollIntervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeTrip?.leg1?.trainNo, activeTrip?.leg2?.trainNo, activeTrip?.leg1?.legNumber, activeTrip?.leg2?.legNumber]);
 
   const targetNode = activeGeometry?.stations.find((s) => s.role === 'JUNCTION');
   const gps = useAdaptiveGps(
@@ -20,8 +173,20 @@ export default function HomePage() {
     targetNode ? [targetNode.lat, targetNode.lon] : null,
   );
 
-  const speedDisplay = gps.coords && gps.speedKmh > 0 ? gps.speedKmh : activeTrip?.liveSpeedKmh ?? 0;
-  const delayDisplay = activeTrip?.liveDelayMinutes ?? 0;
+  const isShowingLeg2 = Boolean(activeTrip?.leg2 && railLive?.legNumber === activeTrip.leg2.legNumber);
+  const displayedLeg = isShowingLeg2 && activeTrip?.leg2 ? activeTrip.leg2 : activeTrip?.leg1 ?? null;
+  const displayedEtaStation = isShowingLeg2 && activeTrip?.leg2
+    ? activeTrip.leg2.toStation
+    : activeTrip?.transferStation ?? '';
+
+  const speedDisplay = insideTrain
+    ? gps.coords
+      ? Math.round(gps.speedKmh)
+      : railLive?.avgSpeedKmh ?? 0
+    : railLive
+      ? railLive.avgSpeedKmh
+      : activeTrip?.liveSpeedKmh ?? 0;
+  const delayDisplay = railLive ? railLive.delayMinutes : activeTrip?.liveDelayMinutes ?? 0;
 
   const badgeStyles =
     activeTrip?.riskLevel === 'MISSED' || activeTrip?.riskLevel === 'HIGH_RISK'
@@ -85,13 +250,34 @@ export default function HomePage() {
           <div className="relative flex-1 min-h-[430px] w-full bg-light-surface-container-low overflow-hidden flex flex-col">
             <IndiaRailMap
               geometry={
-                activeGeometry && activeTrip && activeGeometry.trainNo === activeTrip.leg1.trainNo
-                  ? activeGeometry
-                  : null
+                leg1Geometry && activeTrip && leg1Geometry.trainNo === activeTrip.leg1.trainNo
+                  ? leg1Geometry
+                  : activeGeometry && activeTrip && activeGeometry.trainNo === activeTrip.leg1.trainNo
+                    ? activeGeometry
+                    : null
               }
+              leg2Geometry={leg2Geometry}
               liveGpsCoords={gps.coords}
+              preferUserGps={insideTrain}
               signalMode={gps.signalMode}
             />
+
+            <button
+              type="button"
+              onClick={() => setInsideTrain((prev) => !prev)}
+              aria-pressed={insideTrain}
+              className={`absolute bottom-4 right-14 z-10 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full border shadow-sm font-label text-label-sm whitespace-nowrap transition-colors ${
+                insideTrain
+                  ? 'bg-light-primary text-light-on-primary border-light-primary'
+                  : 'bg-light-surface-container-lowest/95 text-light-on-surface border-light-outline-variant'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${insideTrain ? 'bg-light-on-primary' : 'bg-light-outline'}`}
+                aria-hidden="true"
+              />
+              <span>{insideTrain ? 'Inside Train: ON (GPS)' : 'Inside this train?'}</span>
+            </button>
 
             <div className="relative z-10 p-gutter-md flex items-center justify-between gap-gutter-xs pointer-events-none">
               <span
@@ -142,11 +328,13 @@ export default function HomePage() {
             >
               <div className="flex flex-col gap-gutter-xs min-w-0">
                 <span className="font-title text-label-lg text-light-on-surface tabular-nums truncate">
-                  Leg {activeTrip.leg1.legNumber}: {activeTrip.leg1.trainNo}{' '}
-                  {activeTrip.leg1.trainName}
+                  Leg {displayedLeg?.legNumber ?? activeTrip.leg1.legNumber}:{' '}
+                  {displayedLeg?.trainNo ?? activeTrip.leg1.trainNo}{' '}
+                  {displayedLeg?.trainName ?? activeTrip.leg1.trainName}
                 </span>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                  ETA {activeTrip.transferStation} {activeTrip.leg1.estimatedTime}
+                  ETA {displayedEtaStation}{' '}
+                  {displayedLeg?.estimatedTime ?? activeTrip.leg1.estimatedTime}
                 </span>
               </div>
 
