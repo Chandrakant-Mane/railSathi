@@ -1,0 +1,364 @@
+{
+  "profile": {
+    "userId": "usr-aarav-01",
+    "fullName": "Aarav Mehta",
+    "initials": "AM",
+    "commuterSubtitle": "Daily Commuter",
+    "maskedPhone": "+91 98204 ••318",
+    "walletStatus": "UTS Wallet Active",
+    "irctcLinked": true,
+    "emergencyBuddy": "+91 98112 74509"
+  },
+  "passes": [
+    {
+      "passId": "pass-uts-9048",
+      "title": "UTS Monthly Season Pass",
+      "routeLabel": "CSMT ↔ Pune • 2nd Class Superfast",
+      "fromStation": "CSMT",
+      "toStation": "Pune",
+      "passType": "Monthly UTS Season",
+      "passCodeLabel": "Pass ID",
+      "passCodeValue": "UTS-9048-221",
+      "secondaryLabel": "Valid Till",
+      "secondaryValue": "31 Dec 2026",
+      "validUntil": "31 Dec 2026",
+      "statusLabel": "Active",
+      "statusTone": "success",
+      "footerHint": "Show QR at platform check",
+      "actionType": "QR",
+      "qrPayload": "UTS|9048-221|CSMT-PUNE|VALID:2026-12-31|2ND-SF",
+      "remindOption": "3 days",
+      "autoExtracted": true
+    },
+    {
+      "passId": "pass-etkt-4829",
+      "title": "12952 Rajdhani Exp • E-Ticket",
+      "routeLabel": "CSMT → Pune • Coach B4, Seat 32",
+      "fromStation": "CSMT",
+      "toStation": "Pune",
+      "passType": "IRCTC Reserved E-Ticket",
+      "passCodeLabel": "PNR Number",
+      "passCodeValue": "4829184821",
+      "secondaryLabel": "Platform",
+      "secondaryValue": "Platform 4",
+      "validUntil": "17 Dec 2026",
+      "statusLabel": "Onboarded",
+      "statusTone": "warning",
+      "footerHint": "Auto-TDR protection enabled",
+      "actionType": "LIVE_STATUS",
+      "remindOption": "Morning-of",
+      "autoExtracted": true,
+      "linkedTripId": "trip-csmt-pune-ubl"
+    }
+  ],
+  "trips": [
+    {
+      "tripId": "trip-csmt-pune-ubl",
+      "title": "12952 Rajdhani → 12779 Goa Exp",
+      "corridorSummary": "CSMT → Hubballi • Via Pune",
+      "pnr": "4829184821",
+      "riskLevel": "MODERATE_RISK",
+      "riskLabel": "Moderate Risk",
+      "transferBufferMin": 25,
+      "transferStation": "Pune",
+      "transferStationCode": "PUNE",
+      "walkPace": "STANDARD",
+      "liveSpeedKmh": 68,
+      "liveDelayMinutes": 15,
+      "updatedAgoLabel": "Updated 1m ago",
+      "dataSourceLabel": "Live Rail API • Updated 1m ago",
+      "leg1": {
+        "legNumber": 1,
+        "trainNo": "12952",
+        "trainName": "Rajdhani",
+        "pnr": "4829184821",
+        "platform": "4",
+        "fromStation": "Mumbai CSMT",
+        "fromCode": "CSMT",
+        "toStation": "Pune",
+        "toCode": "PUNE",
+        "scheduledDeparture": "17:00",
+        "scheduledArrival": "20:15",
+        "estimatedTime": "20:30",
+        "delayMinutes": 20,
+        "statusLabel": "+20m late",
+        "remainingKm": 18,
+        "coachSeat": "Coach B4, Seat 32",
+        "onboarded": true
+      },
+      "leg2": {
+        "legNumber": 2,
+        "trainNo": "12779",
+        "trainName": "Goa Exp",
+        "pnr": "4829184821",
+        "platform": "4",
+        "fromStation": "Pune",
+        "fromCode": "PUNE",
+        "toStation": "Hubballi",
+        "toCode": "UBL",
+        "scheduledDeparture": "21:00",
+        "scheduledArrival": "07:40",
+        "estimatedTime": "21:00",
+        "delayMinutes": 0,
+        "statusLabel": "On time",
+        "onboarded": false
+      }
+    },
+    {
+      "tripId": "trip-csmt-pune-bgm",
+      "title": "11007 Deccan Exp → 12780 Goa Exp",
+      "corridorSummary": "CSMT → Belagavi • Via Pune",
+      "pnr": "6510293847",
+      "riskLevel": "SAFE",
+      "riskLabel": "Safe",
+      "transferBufferMin": 45,
+      "transferStation": "Pune",
+      "transferStationCode": "PUNE",
+      "walkPace": "STANDARD",
+      "liveSpeedKmh": 72,
+      "liveDelayMinutes": 0,
+      "updatedAgoLabel": "Updated 2m ago",
+      "dataSourceLabel": "Live Rail API • Updated 2m ago",
+      "leg1": {
+        "legNumber": 1,
+        "trainNo": "11007",
+        "trainName": "Deccan Exp",
+        "pnr": "6510293847",
+        "platform": "2",
+        "fromStation": "Mumbai CSMT",
+        "fromCode": "CSMT",
+        "toStation": "Pune",
+        "toCode": "PUNE",
+        "scheduledDeparture": "07:00",
+        "scheduledArrival": "11:05",
+        "estimatedTime": "11:05",
+        "delayMinutes": 0,
+        "statusLabel": "On time",
+        "remainingKm": 42,
+        "coachSeat": "Coach D2, Seat 14",
+        "onboarded": true
+      },
+      "leg2": {
+        "legNumber": 2,
+        "trainNo": "12780",
+        "trainName": "Goa Exp",
+        "pnr": "6510293847",
+        "platform": "1",
+        "fromStation": "Pune",
+        "fromCode": "PUNE",
+        "toStation": "Belagavi",
+        "toCode": "BGM",
+        "scheduledDeparture": "11:50",
+        "scheduledArrival": "19:20",
+        "estimatedTime": "11:50",
+        "delayMinutes": 0,
+        "statusLabel": "On time",
+        "onboarded": false
+      }
+    }
+  ],
+  "geometries": {
+    "12952": {
+      "trainNo": "12952",
+      "completedCoords": [
+        [18.9398, 72.8355],
+        [18.9902, 73.1277],
+        [18.7557, 73.4091]
+      ],
+      "upcomingCoords": [
+        [18.7557, 73.4091],
+        [18.5289, 73.8744]
+      ],
+      "onwardCoords": [
+        [18.5289, 73.8744],
+        [17.6805, 74.0183],
+        [15.8497, 74.4977],
+        [15.3647, 75.1240]
+      ],
+      "currentPosition": [18.7557, 73.4091],
+      "stations": [
+        { "code": "CSMT", "name": "Mumbai CSMT", "lat": 18.9398, "lon": 72.8355, "role": "ORIGIN" },
+        { "code": "LNL", "name": "Lonavala", "lat": 18.7557, "lon": 73.4091, "role": "CURRENT" },
+        { "code": "PUNE", "name": "Pune", "lat": 18.5289, "lon": 73.8744, "role": "JUNCTION" },
+        { "code": "STR", "name": "Satara", "lat": 17.6805, "lon": 74.0183, "role": "INTERMEDIATE" },
+        { "code": "UBL", "name": "Hubballi", "lat": 15.3647, "lon": 75.1240, "role": "DESTINATION" }
+      ]
+    },
+    "11007": {
+      "trainNo": "11007",
+      "completedCoords": [
+        [18.9398, 72.8355],
+        [18.9902, 73.1277]
+      ],
+      "upcomingCoords": [
+        [18.9902, 73.1277],
+        [18.7557, 73.4091],
+        [18.5289, 73.8744]
+      ],
+      "onwardCoords": [
+        [18.5289, 73.8744],
+        [15.8497, 74.4977]
+      ],
+      "currentPosition": [18.9902, 73.1277],
+      "stations": [
+        { "code": "CSMT", "name": "Mumbai CSMT", "lat": 18.9398, "lon": 72.8355, "role": "ORIGIN" },
+        { "code": "PUNE", "name": "Pune", "lat": 18.5289, "lon": 73.8744, "role": "JUNCTION" },
+        { "code": "BGM", "name": "Belagavi", "lat": 15.8497, "lon": 74.4977, "role": "DESTINATION" }
+      ]
+    }
+  },
+  "sampleTicket": {
+    "documentId": "doc-sample-01",
+    "sourceType": "IRCTC E-Ticket",
+    "confidence": 0.96,
+    "autoExtracted": true,
+    "trainNo": "12952",
+    "trainName": "Rajdhani Exp",
+    "pnr": "4829184821",
+    "platform": "4",
+    "fromStation": "CSMT",
+    "departureTime": "17:00",
+    "toStation": "Pune",
+    "arrivalTime": "20:15",
+    "hasConnectingLeg": false,
+    "leg2TrainNo": "12779",
+    "leg2TrainName": "Goa Exp",
+    "leg2FromStation": "Pune",
+    "leg2DepartureTime": "21:00",
+    "leg2ToStation": "Hubballi",
+    "leg2ArrivalTime": "07:40",
+    "leg2Platform": "4"
+  },
+  "sleepSession": {
+    "tripId": "trip-csmt-pune-ubl",
+    "trainTitle": "12952 Rajdhani Exp",
+    "coachLabel": "Coach B4",
+    "targetStationName": "Pune Junction (PUNE)",
+    "targetStationCode": "PUNE",
+    "targetLat": 18.5289,
+    "targetLon": 73.8744,
+    "arrivingInMin": 15,
+    "wakeLeadMin": 20,
+    "signalMode": "DEAD_RECKONING",
+    "signalModeLabel": "Coach Blindspot · Dead-Reckoning",
+    "uncertaintyKm": 3.2,
+    "escalationSecondsLeft": 105,
+    "acknowledged": false
+  },
+  "cabPrefill": {
+    "tripId": "trip-csmt-pune-ubl",
+    "pickupStationName": "Pune Junction Railway Station",
+    "pickupLat": 18.5289,
+    "pickupLon": 73.8744,
+    "dropoffAddress": "Koregaon Park, Pune",
+    "exitGate": "Gate 1 (Main Exit)",
+    "gate1Passed": true,
+    "gate2Passed": true,
+    "providers": [
+      {
+        "id": "uber",
+        "name": "Uber",
+        "subtitle": "Cab · Sedan · Go",
+        "deepLink": "https://m.uber.com/"
+      },
+      {
+        "id": "ola",
+        "name": "Ola",
+        "subtitle": "Mini · Prime · Auto",
+        "deepLink": "https://book.olacabs.com/"
+      },
+      {
+        "id": "rapido",
+        "name": "Rapido",
+        "subtitle": "Bike · Auto · Cab",
+        "deepLink": "https://www.rapido.bike/"
+      }
+    ]
+  },
+  "notifications": {
+    "updatedAgoLabel": "Live • Updated 1m ago",
+    "unreadCount": 2,
+    "featuredCriticalAlert": {
+      "alertId": "alert-missed-pune",
+      "badgeLabel": "Connection Missed",
+      "headline": "12779 Goa Exp Missed at Pune",
+      "leg1Label": "Leg 1 (12952 Rajdhani) Arrival",
+      "leg1Value": "21:15 (+60m late)",
+      "leg2Label": "Leg 2 (12779 Goa Exp) Scheduled",
+      "leg2Value": "21:00",
+      "pnr": "4829184821",
+      "platform": "4",
+      "tripId": "trip-csmt-pune-ubl"
+    },
+    "earlierUpdates": [
+      {
+        "alertId": "alert-mod-risk",
+        "timeLabel": "20:05",
+        "title": "Moderate Risk: Leg 1 delayed by +25m",
+        "description": "Transfer buffer at Pune dropped to 20m",
+        "tone": "warning",
+        "read": false
+      },
+      {
+        "alertId": "alert-started",
+        "timeLabel": "17:00",
+        "title": "Journey monitoring started",
+        "description": "12952 Rajdhani departed CSMT on time",
+        "tone": "success",
+        "read": true
+      }
+    ]
+  },
+  "nextTrains": {
+    "fromStation": "Pune",
+    "toStation": "Hubballi",
+    "afterTimeLabel": "After 15:15",
+    "trains": [
+      {
+        "trainNo": "16589",
+        "trainName": "Rani Chennamma Exp",
+        "departsTime": "16:30",
+        "platform": "Platform 2",
+        "arrivesTime": "05:10",
+        "durationLabel": "12h 40m",
+        "statusLabel": "On Time",
+        "isOnTime": true,
+        "isDirect": true,
+        "highlighted": true
+      },
+      {
+        "trainNo": "11097",
+        "trainName": "Poorna Exp",
+        "departsTime": "18:15",
+        "platform": "Platform 5",
+        "arrivesTime": "07:05",
+        "durationLabel": "12h 50m",
+        "statusLabel": "+10m late",
+        "isOnTime": false,
+        "isDirect": true,
+        "highlighted": false
+      },
+      {
+        "trainNo": "12780",
+        "trainName": "Goa Exp",
+        "departsTime": "21:00",
+        "platform": "Platform 1",
+        "arrivesTime": "09:20",
+        "durationLabel": "12h 20m",
+        "statusLabel": "On Time",
+        "isOnTime": true,
+        "isDirect": true,
+        "highlighted": false
+      }
+    ]
+  },
+  "tdrPacket": {
+    "tripId": "trip-csmt-pune-ubl",
+    "pnr": "4829104821",
+    "reason": "Train Late Running / Missed Connection",
+    "delayProof": "12952 arrived at 15:15 (+50m late)",
+    "deadlineTimeLabel": "18:15",
+    "remainingMinutes": 179,
+    "portalUrl": "https://www.irctc.co.in/nget/train-search"
+  }
+}

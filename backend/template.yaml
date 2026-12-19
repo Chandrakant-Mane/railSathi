@@ -1,0 +1,317 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: RailSathi Backend - Integrated Serverless Microservices
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Timeout: 30
+    MemorySize: 512
+
+Parameters:
+  BedrockModelId:
+    Type: String
+    Default: anthropic.claude-3-5-sonnet-20241022-v2:0
+  GeminiModelId:
+    Type: String
+    Default: gemini-3.5-flash-lite
+  GeminiApiKeyParam:
+    Type: String
+    Default: /railsathi/gemini-api-key
+  ReminderHourIst:
+    Type: String
+    Default: "08:00"
+  CognitoUserPoolId:
+    Type: String
+  CognitoClientId:
+    Type: String
+
+Resources:
+  RailSathiHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+        AllowHeaders: ["Content-Type", "Authorization", "X-Correlation-Id", "X-User-Id"]
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}"
+              audience:
+                - !Ref CognitoClientId
+            IdentitySource: "$request.header.Authorization"
+
+  TicketUploadBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [PUT, GET, HEAD]
+            AllowedOrigins: ["*"]
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: AutoDeleteUploadedTickets24h
+            Status: Enabled
+            ExpirationInDays: 1
+
+  PassesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: passId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: passId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: tripId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: tripId
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
+  PassReminderTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: RailSathi Pass Expiry Reminders
+
+  EventBridgeSchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PublishToPassReminderTopic
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref PassReminderTopic
+
+  RailSathiApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: main.handler
+      Environment:
+        Variables:
+          APP_ENV: prod
+          LOCAL_MODE: "false"
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+          S3_BUCKET_NAME: !Ref TicketUploadBucket
+          PRESIGN_EXPIRY_SECONDS: "300"
+          MAX_FILE_SIZE_BYTES: "5242880"
+          ALLOWED_MIME_TYPES: "image/jpeg,image/png,image/webp,application/pdf"
+          BEDROCK_ENABLED: "false"
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          VISION_TIMEOUT_SECONDS: "25"
+          GEMINI_MODEL_ID: !Ref GeminiModelId
+          GEMINI_API_KEY_PARAM: !Ref GeminiApiKeyParam
+          DYNAMODB_PASSES_TABLE: !Ref PassesTable
+          DYNAMODB_TRIPS_TABLE: !Ref TripsTable
+          SNS_TOPIC_ARN: !Ref PassReminderTopic
+          EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
+          REMINDER_HOUR_IST: !Ref ReminderHourIst
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref TicketUploadBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PassesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminConfirmSignUp
+                - cognito-idp:AdminUpdateUserAttributes
+              Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
+            - Effect: Allow
+              Action:
+                - scheduler:CreateSchedule
+                - scheduler:DeleteSchedule
+                - iam:PassRole
+              Resource: "*"
+      Events:
+        RequestOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/request
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        VerifyOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/auth/otp/verify
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        HealthCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        PresignUpload:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/presigned-urls
+            Method: POST
+        ScanTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/tickets/scan
+            Method: POST
+        ScanPass:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/documents/passes/scan
+            Method: POST
+        GetProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me
+            Method: GET
+        ListPasses:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/passes
+            Method: GET
+        CreatePass:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/passes
+            Method: POST
+        UpsertPass:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/passes/{passId}
+            Method: PUT
+        DeletePass:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/passes/{passId}
+            Method: DELETE
+        ListNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/notifications
+            Method: GET
+        MarkNotificationsRead:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/notifications/read
+            Method: PATCH
+        ListTrips:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips
+            Method: GET
+        CreateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips
+            Method: POST
+        GetTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}
+            Method: GET
+        DeleteTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}
+            Method: DELETE
+        DeleteTripLeg:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}/legs/{legNumber}
+            Method: DELETE
+        CreateCabPrefill:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/cabs/prefills
+            Method: POST
+        UpdateCabPrefill:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/cabs/prefills/{tripId}
+            Method: PUT
+
+Outputs:
+  ApiEndpoint:
+    Description: Unified HTTP API endpoint URL for RailSathi Backend
+    Value: !Sub "https://${RailSathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  UploadBucketName:
+    Description: S3 bucket for temporary ticket/pass uploads (24h TTL)
+    Value: !Ref TicketUploadBucket
+  PassesTableName:
+    Description: DynamoDB table for Passes
+    Value: !Ref PassesTable
+  TripsTableName:
+    Description: DynamoDB table for Trips
+    Value: !Ref TripsTable
+  PassReminderTopicArn:
+    Description: SNS Topic ARN for Pass Expiry Reminders
+    Value: !Ref PassReminderTopic
