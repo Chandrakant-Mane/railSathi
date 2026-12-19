@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { LanguageToggle } from '@/components/nav/LanguageToggle';
 
 interface AppHeaderProps {
   title: string;
@@ -53,7 +54,10 @@ export function AppHeader({ title, backHref, rightSlot }: AppHeaderProps) {
         </h1>
       </div>
 
-      {rightSlot && <div className="flex items-center gap-gutter-sm shrink-0">{rightSlot}</div>}
+      <div className="flex items-center gap-gutter-sm shrink-0">
+        <LanguageToggle />
+        {rightSlot}
+      </div>
     </header>
   );
 }

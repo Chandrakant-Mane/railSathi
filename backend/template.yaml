@@ -175,6 +175,7 @@ Resources:
             - Effect: Allow
               Action:
                 - bedrock:InvokeModel
+                - translate:TranslateText
               Resource: "*"
             - Effect: Allow
               Action:
@@ -213,6 +214,14 @@ Resources:
           Properties:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/auth/otp/verify
+            Method: POST
+            Auth:
+              Authorizer: NONE
+        TranslateUi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/translate
             Method: POST
             Auth:
               Authorizer: NONE

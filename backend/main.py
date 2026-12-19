@@ -21,6 +21,7 @@ from pass_vault_service.controller.pass_controller import (
     notifications_router,
     router as pass_router,
 )
+from translate_service.controller import router as translate_router
 from pass_vault_service.exception.global_exception_handler import (
     register_exception_handlers as register_pass_exceptions,
 )
@@ -66,6 +67,7 @@ def create_integrated_app() -> FastAPI:
     app.include_router(trip_router)
     app.include_router(tracking_router)
     app.include_router(cab_router)
+    app.include_router(translate_router)
 
     @app.get("/health", tags=["Health"])
     def health_check() -> dict:
@@ -77,6 +79,7 @@ def create_integrated_app() -> FastAPI:
                 "pass_vault_service",
                 "journey_gps_service",
                 "cab_service",
+                "translate_service",
             ],
             "localMode": config.local_mode,
         }
