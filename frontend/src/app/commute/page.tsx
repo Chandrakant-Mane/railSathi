@@ -8,6 +8,7 @@ import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { ApiEndpoints } from '@/http/ApiEndpoints';
 import { ApiHttpClient } from '@/http/ApiHttpClient';
+import { useAuthStore } from '@/services/hooks/useAuthStore';
 
 const CommuteTrainSchema = z.object({
   commuteId: z.string(),
@@ -27,7 +28,17 @@ const LiveCheckSchema = z.object({
   emailAlertSent: z.boolean().optional(),
 });
 
+function formatStopsLabel(stops: number[]): string {
+  const sorted = [...stops].sort((a, b) => b - a);
+  if (sorted.length === 0) return 'Not set';
+  if (sorted.length === 1) {
+    return sorted[0] === 1 ? '1 station before' : `${sorted[0]} stations before`;
+  }
+  return `${sorted.join(' & ')} stations before`;
+}
+
 export default function DailyCommutePage() {
+  const { hydrated, user } = useAuthStore();
   const [trains, setTrains] = useState<CommuteTrain[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -87,13 +98,15 @@ export default function DailyCommutePage() {
     }
   }, []);
 
+  // Wait until auth store finishes hydrating so the Cognito JWT is attached on refresh.
   useEffect(() => {
+    if (!hydrated || !user) return;
     void loadTrains();
-  }, [loadTrains]);
+  }, [hydrated, user, loadTrains]);
 
   // Quietly check live train positions every 30s so email reminders fire on time.
   useEffect(() => {
-    if (trains.length === 0) return;
+    if (!hydrated || !user || trains.length === 0) return;
     trains.forEach((t) => {
       void triggerQuietEmailCheck(t.commuteId);
     });
@@ -103,7 +116,7 @@ export default function DailyCommutePage() {
       });
     }, 30000);
     return () => clearInterval(timer);
-  }, [trains, triggerQuietEmailCheck]);
+  }, [hydrated, user, trains, triggerQuietEmailCheck]);
 
   const handleOpenAdd = () => {
     if (showForm && !editingId) {
@@ -125,6 +138,9 @@ export default function DailyCommutePage() {
     setNotify2Stops(train.notifyStopsBefore.includes(2));
     setNotify1Stop(train.notifyStopsBefore.includes(1));
     setShowForm(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -190,26 +206,32 @@ export default function DailyCommutePage() {
 
   return (
     <>
-      <AppHeader
-        title="Daily Commute"
-        backHref={APP_ROUTES.PASSES}
-        rightSlot={
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shrink-0"
-          >
-            {showForm && !editingId ? 'Close' : 'Add Train'}
-          </button>
-        }
-      />
+      <AppHeader title="Daily Commute" backHref={APP_ROUTES.PASSES} />
 
       <AuthGuard>
         <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
+          <div className="flex items-center justify-between gap-gutter-md">
+            <div className="flex flex-col">
+              <h2 className="font-title text-title-md text-light-on-surface">
+                Saved Trains
+              </h2>
+              <span className="font-body text-body-sm text-light-on-surface-variant">
+                {trains.length} {trains.length === 1 ? 'train' : 'trains'} saved
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="px-gutter-lg py-gutter-sm rounded-lg bg-light-primary text-light-on-primary font-label text-label-md shrink-0 hover:opacity-95"
+            >
+              {showForm && !editingId ? 'Close' : 'Add Train'}
+            </button>
+          </div>
+
           {errorMsg && (
             <p
               role="alert"
-              className="rounded-md bg-light-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container"
+              className="rounded-lg bg-light-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container"
             >
               {errorMsg}
             </p>
@@ -218,12 +240,12 @@ export default function DailyCommutePage() {
           {showForm && (
             <form
               onSubmit={handleSubmit}
-              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md"
+              className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
             >
               <div className="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
-                <h2 className="font-title text-title-md text-light-on-surface">
+                <h3 className="font-title text-title-md text-light-on-surface">
                   {editingId ? 'Edit Train Details' : 'Add Daily Commute Train'}
-                </h2>
+                </h3>
                 <button
                   type="button"
                   onClick={() => {
@@ -247,7 +269,7 @@ export default function DailyCommutePage() {
                     onChange={(e) => setTrainNumber(e.target.value)}
                     placeholder="e.g. 12627"
                     required
-                    className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:outline-none"
+                    className="w-full rounded-lg border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:outline-none"
                   />
                 </label>
 
@@ -260,7 +282,7 @@ export default function DailyCommutePage() {
                     value={trainName}
                     onChange={(e) => setTrainName(e.target.value)}
                     placeholder="e.g. Karnataka Express"
-                    className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+                    className="w-full rounded-lg border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
                   />
                 </label>
 
@@ -272,9 +294,9 @@ export default function DailyCommutePage() {
                     type="text"
                     value={fromStation}
                     onChange={(e) => setFromStation(e.target.value)}
-                    placeholder="e.g. Adoni (AD)"
+                    placeholder="e.g. Bina Jn (BINA)"
                     required
-                    className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+                    className="w-full rounded-lg border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
                   />
                 </label>
 
@@ -288,7 +310,7 @@ export default function DailyCommutePage() {
                     onChange={(e) => setToStation(e.target.value)}
                     placeholder="e.g. New Delhi (NDLS)"
                     required
-                    className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
+                    className="w-full rounded-lg border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none"
                   />
                 </label>
 
@@ -301,7 +323,7 @@ export default function DailyCommutePage() {
                     value={departureTime}
                     onChange={(e) => setDepartureTime(e.target.value)}
                     required
-                    className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:outline-none"
+                    className="w-full rounded-lg border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:outline-none"
                   />
                 </label>
               </div>
@@ -349,11 +371,11 @@ export default function DailyCommutePage() {
           )}
 
           {loading ? (
-            <div className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
+            <div className="rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
               Loading saved trains...
             </div>
           ) : trains.length === 0 ? (
-            <div className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
+            <div className="rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
               No daily commute trains saved yet.
             </div>
           ) : (
@@ -361,38 +383,67 @@ export default function DailyCommutePage() {
               {trains.map((train) => (
                 <article
                   key={train.commuteId}
-                  className="rounded-xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-lg flex flex-col gap-gutter-md"
+                  className="rounded-2xl border border-light-outline-variant bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
                 >
-                  <header className="flex flex-col gap-gutter-xs">
-                    <h3 className="font-headline text-title-md text-light-on-surface">
-                      {train.trainNumber} {train.trainName}
-                    </h3>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      {train.fromStation} to {train.toStation} | Dep {train.departureTime}
-                    </p>
+                  <header className="flex items-start justify-between gap-gutter-md">
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <span className="font-mono text-label-sm text-light-primary tracking-wide">
+                        TRAIN {train.trainNumber}
+                      </span>
+                      <h3 className="font-headline text-title-md text-light-on-surface leading-snug">
+                        {train.trainName}
+                      </h3>
+                    </div>
+                    <span className="rounded-md bg-light-surface-container-low px-gutter-sm py-1 font-mono text-label-sm text-light-on-surface shrink-0">
+                      Dep {train.departureTime}
+                    </span>
                   </header>
 
-                  <footer className="flex items-center justify-between gap-gutter-md pt-gutter-sm border-t border-light-outline-variant/60">
-                    <span className="font-label text-label-sm text-light-on-surface-variant truncate">
-                      Email reminder: {train.notifyStopsBefore.join(' & ')} stop(s) before
-                      {train.userEmail ? ` (${train.userEmail})` : ''}
-                    </span>
-                    <div className="flex items-center gap-gutter-md shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(train)}
-                        className="font-label text-label-sm text-light-primary hover:underline"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(train.commuteId)}
-                        className="font-label text-label-sm text-light-error hover:underline"
-                      >
-                        Remove
-                      </button>
+                  <dl className="grid grid-cols-2 gap-gutter-md rounded-xl bg-light-surface-container-low p-gutter-md">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <dt className="font-label text-label-sm text-light-on-surface-variant">
+                        From Station
+                      </dt>
+                      <dd className="font-body text-body-md text-light-on-surface font-medium break-words">
+                        {train.fromStation}
+                      </dd>
                     </div>
+
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <dt className="font-label text-label-sm text-light-on-surface-variant">
+                        To Station
+                      </dt>
+                      <dd className="font-body text-body-md text-light-on-surface font-medium break-words">
+                        {train.toStation}
+                      </dd>
+                    </div>
+
+                    <div className="flex flex-col gap-0.5 col-span-2 pt-gutter-xs border-t border-light-outline-variant/60">
+                      <dt className="font-label text-label-sm text-light-on-surface-variant">
+                        Email Reminder
+                      </dt>
+                      <dd className="font-body text-body-sm text-light-on-surface break-words">
+                        {formatStopsLabel(train.notifyStopsBefore)}
+                        {train.userEmail ? ` — ${train.userEmail}` : ''}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <footer className="flex items-center justify-end gap-gutter-sm">
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(train)}
+                      className="px-gutter-md py-gutter-xs rounded-lg border border-light-outline-variant font-label text-label-md text-light-primary hover:bg-light-surface-container-low"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(train.commuteId)}
+                      className="px-gutter-md py-gutter-xs rounded-lg border border-light-outline-variant font-label text-label-md text-light-error hover:bg-light-error-container/30"
+                    >
+                      Remove
+                    </button>
                   </footer>
                 </article>
               ))}
