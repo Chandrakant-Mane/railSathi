@@ -112,31 +112,28 @@ def request_otp(body: RequestOtpReq) -> RequestOtpRes:
             attrs.append({"Name": "phone_number", "Value": phone})
 
         try:
+            # Create user silently (MessageAction="SUPPRESS") so Cognito sends only 1 OTP email
             try:
-                cognito.sign_up(
-                    ClientId=client_id,
+                cognito.admin_create_user(
+                    UserPoolId=user_pool_id,
+                    Username=email,
+                    UserAttributes=[
+                        {"Name": "email", "Value": email},
+                        {"Name": "email_verified", "Value": "true"},
+                        {"Name": "name", "Value": full_name},
+                        *([{"Name": "phone_number", "Value": phone}] if phone else []),
+                    ],
+                    MessageAction="SUPPRESS",
+                )
+                cognito.admin_set_user_password(
+                    UserPoolId=user_pool_id,
                     Username=email,
                     Password=secrets.token_urlsafe(24) + "Aa1!",
-                    UserAttributes=attrs,
+                    Permanent=True,
                 )
             except ClientError as exc:
                 if exc.response.get("Error", {}).get("Code") != "UsernameExistsException":
                     raise
-
-            # Ensure new/unconfirmed user is confirmed with verified email so EMAIL_OTP works on first login
-            try:
-                cognito.admin_confirm_sign_up(UserPoolId=user_pool_id, Username=email)
-            except ClientError as exc:
-                if exc.response.get("Error", {}).get("Code") != "NotAuthorizedException":
-                    logger.debug("admin_confirm_sign_up note: %s", exc)
-            try:
-                cognito.admin_update_user_attributes(
-                    UserPoolId=user_pool_id,
-                    Username=email,
-                    UserAttributes=[{"Name": "email_verified", "Value": "true"}],
-                )
-            except ClientError as exc:
-                logger.debug("admin_update_user_attributes note: %s", exc)
 
             auth_resp = cognito.initiate_auth(
                 ClientId=client_id,

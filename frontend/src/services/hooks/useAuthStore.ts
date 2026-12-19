@@ -86,8 +86,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (raw) {
         try {
           const parsed = JSON.parse(raw) as AuthSession;
-          if (parsed.accessToken && parsed.user) {
-            set({ hydrated: true, user: parsed.user, accessToken: parsed.accessToken });
+          const token = parsed.idToken || parsed.accessToken;
+          if (token && parsed.user) {
+            set({ hydrated: true, user: parsed.user, accessToken: token });
             return;
           }
         } catch {
@@ -118,7 +119,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
     }
-    set({ user: res.user, accessToken: res.accessToken, hydrated: true });
+    const token = res.idToken || res.accessToken;
+    set({ user: res.user, accessToken: token, hydrated: true });
     return res.user;
   },
 

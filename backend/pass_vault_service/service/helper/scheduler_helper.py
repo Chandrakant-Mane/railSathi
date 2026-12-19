@@ -124,7 +124,11 @@ class SchedulerHelper:
             target_date = expiry_date - timedelta(days=offset)
             fire_dt = datetime.combine(target_date, fire_time, tzinfo=IST)
             if fire_dt <= current_ist:
-                continue
+                if target_date == current_ist.date():
+                    # Same-day reminder saved after REMINDER_HOUR_IST: fire 1 min from now
+                    fire_dt = current_ist + timedelta(minutes=1)
+                else:
+                    continue
 
             sched_name = f"railsathi-pass-{entity.passId}-d{offset}"[:64]
             if offset == 0:
