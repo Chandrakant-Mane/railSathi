@@ -3,7 +3,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from auth_service.controller import router as auth_router
-from journey_gps_service.controller.trip_controller import router as trip_router
+from journey_gps_service.controller.trip_controller import (
+    router as trip_router,
+    tracking_router,
+)
 from journey_gps_service.exception.global_exception_handler import (
     register_exception_handlers as register_trip_exceptions,
 )
@@ -51,6 +54,7 @@ def create_integrated_app() -> FastAPI:
     app.include_router(pass_router)
     app.include_router(notifications_router)
     app.include_router(trip_router)
+    app.include_router(tracking_router)
     app.include_router(tdr_router)
 
     @app.get("/health", tags=["Health"])

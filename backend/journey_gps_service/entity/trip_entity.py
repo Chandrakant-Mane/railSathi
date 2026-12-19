@@ -52,3 +52,15 @@ class TripEntity(JourneyDTO):
     journeyEndDate: Optional[str] = None
     ttlEpoch: Optional[int] = None
     createdAtIst: str = ""
+    destLat: float = 18.5289
+    destLng: float = 73.8744
+    bufferType: str = "TIME_15M"
+    bufferValue: Optional[float] = None
+    isAwake: bool = False
+    emergencyContact: str = ""
+    lastLat: Optional[float] = None
+    lastLng: Optional[float] = None
+    lastSpeedKmh: Optional[float] = None
+    lastGpsAt: Optional[str] = None
+    alarmTriggeredAt: Optional[str] = None
+    escalationSent: bool = False

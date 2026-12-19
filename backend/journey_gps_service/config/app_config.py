@@ -26,6 +26,11 @@ class AppConfig:
         ).split(",")
         if o.strip()
     )
+    gps_stale_threshold_mins: int = int(os.getenv("GPS_STALE_THRESHOLD_MINS", "10"))
+    dead_reckoning_early_mins: int = int(os.getenv("DEAD_RECKONING_EARLY_MINS", "10"))
+    alarm_escalation_seconds: int = int(os.getenv("ALARM_ESCALATION_SECONDS", "120"))
+    gps_poor_accuracy_m: float = float(os.getenv("GPS_POOR_ACCURACY_M", "500"))
+    sns_emergency_topic_arn: str = os.getenv("SNS_EMERGENCY_TOPIC_ARN", "")
 
 
 def get_config() -> AppConfig:
@@ -47,4 +52,9 @@ def get_config() -> AppConfig:
             ).split(",")
             if o.strip()
         ),
+        gps_stale_threshold_mins=int(os.getenv("GPS_STALE_THRESHOLD_MINS", "10")),
+        dead_reckoning_early_mins=int(os.getenv("DEAD_RECKONING_EARLY_MINS", "10")),
+        alarm_escalation_seconds=int(os.getenv("ALARM_ESCALATION_SECONDS", "120")),
+        gps_poor_accuracy_m=float(os.getenv("GPS_POOR_ACCURACY_M", "500")),
+        sns_emergency_topic_arn=os.getenv("SNS_EMERGENCY_TOPIC_ARN", ""),
     )

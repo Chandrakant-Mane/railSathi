@@ -1,9 +1,14 @@
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from journey_gps_service.config.app_config import AppConfig, get_config
-from journey_gps_service.dto.gps_update_dto import CreateTripReq
+from journey_gps_service.dto.gps_update_dto import (
+    AwakeAckRes,
+    CreateTripReq,
+    GpsUpdateReq,
+    GpsUpdateRes,
+)
 from journey_gps_service.entity.trip_entity import JourneyDTO
 from journey_gps_service.exception.custom_exception import (
     TripErrorCode,
@@ -20,6 +25,7 @@ from journey_gps_service.service.impl.trip_service_impl import TripServiceImpl
 from journey_gps_service.service.interfaces.i_trip_service import ITripService
 
 router = APIRouter(prefix="/api/v1/trips", tags=["Journey & Trip CRUD"])
+tracking_router = APIRouter(tags=["Journey GPS & Wake-Up Alarm (LLD 3)"])
 
 
 class DeleteTripRes(BaseModel):
@@ -35,8 +41,9 @@ def get_trip_repository(config: AppConfig = Depends(get_config)) -> ITripReposit
 
 def get_trip_service(
     repo: ITripRepository = Depends(get_trip_repository),
+    config: AppConfig = Depends(get_config),
 ) -> ITripService:
-    return TripServiceImpl(repository=repo)
+    return TripServiceImpl(repository=repo, config=config)
 
 
 def extract_user_id(request: Request, config: AppConfig) -> str:
@@ -109,3 +116,30 @@ def delete_trip_leg(
     user_id = extract_user_id(request, config)
     trip_service.delete_leg(user_id, trip_id, leg_number)
     return DeleteTripRes(deleted=True, tripId=trip_id)
+
+
+@tracking_router.post("/api/v1/tracking/{trip_id}/telemetry", response_model=GpsUpdateRes)
+@tracking_router.post("/v1/trips/{trip_id}/gps", response_model=GpsUpdateRes)
+def ingest_gps(
+    trip_id: str,
+    body: GpsUpdateReq,
+    request: Request,
+    config: AppConfig = Depends(get_config),
+    trip_service: ITripService = Depends(get_trip_service),
+) -> GpsUpdateRes:
+    user_id = extract_user_id(request, config)
+    return trip_service.ingest_gps(user_id, trip_id, body)
+
+
+@tracking_router.post(
+    "/api/v1/tracking/{trip_id}/acknowledgements", response_model=AwakeAckRes
+)
+@tracking_router.post("/v1/trips/{trip_id}/awake", response_model=AwakeAckRes)
+def acknowledge_awake(
+    trip_id: str,
+    request: Request,
+    config: AppConfig = Depends(get_config),
+    trip_service: ITripService = Depends(get_trip_service),
+) -> AwakeAckRes:
+    user_id = extract_user_id(request, config)
+    return trip_service.acknowledge_awake(user_id, trip_id)
