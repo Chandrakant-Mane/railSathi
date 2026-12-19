@@ -314,6 +314,30 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/trips/{tripId}/legs/{legNumber}
             Method: DELETE
+        PatchTripAlarm:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}/alarm
+            Method: PATCH
+        PostTrackingTelemetry:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/tracking/{tripId}/telemetry
+            Method: POST
+        PostTrackingAck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/tracking/{tripId}/acknowledgements
+            Method: POST
+        GetTrackingStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/tracking/{tripId}/status
+            Method: GET
         CreateCabPrefill:
           Type: HttpApi
           Properties:

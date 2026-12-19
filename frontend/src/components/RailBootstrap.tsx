@@ -6,12 +6,16 @@ import { useRailStore } from '@/services/hooks/useRailStore';
 
 export function RailBootstrap({ children }: { children: React.ReactNode }) {
   const hydrateAuth = useAuthStore((s) => s.hydrateAuth);
+  const authUserId = useAuthStore((s) => s.user?.userId ?? null);
   const initializeApp = useRailStore((s) => s.initializeApp);
 
   useEffect(() => {
     hydrateAuth();
-    void initializeApp();
-  }, [hydrateAuth, initializeApp]);
+  }, [hydrateAuth]);
+
+  useEffect(() => {
+    void initializeApp(true);
+  }, [authUserId, initializeApp]);
 
   return <>{children}</>;
 }

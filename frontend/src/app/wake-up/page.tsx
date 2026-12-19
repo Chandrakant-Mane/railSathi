@@ -44,7 +44,9 @@ export default function WakeUpAlarmPage() {
     sleepSession?.wakeLeadMin ?? envConfig.defaultWakeLeadMin,
   );
   const [savingAlarm, setSavingAlarm] = useState(false);
+  const [alarmArmed, setAlarmArmed] = useState(false);
   const [alarmArmedNotice, setAlarmArmedNotice] = useState(false);
+  const [alarmCancelledNotice, setAlarmCancelledNotice] = useState(false);
   const [isRingingMode, setIsRingingMode] = useState(false);
   const [triggeredTripId, setTriggeredTripId] = useState<string | null>(null);
   const [backendDestStation, setBackendDestStation] = useState<string | null>(null);
@@ -62,55 +64,40 @@ export default function WakeUpAlarmPage() {
     }
   }, [sleepSession?.wakeLeadMin]);
 
-  // Poll backend tracking status so side-by-side PowerShell/API GPS pings immediately trigger the UI alarm
+  // Poll backend tracking status only while the alarm is armed for the active trip
   useEffect(() => {
-    if (!ApiHttpClient.isBackendConfigured()) {
+    if (!ApiHttpClient.isBackendConfigured() || !alarmArmed || !tripId) {
       return;
     }
     let cancelled = false;
     const checkStatus = async () => {
       try {
-        const remoteTrips = await ApiHttpClient.request(
-          ApiEndpoints.TRIPS(),
-          z.array(z.object({ tripId: z.string() })),
+        const status = await ApiHttpClient.request(
+          ApiEndpoints.TRACKING_STATUS(tripId),
+          TrackingStatusSchema,
         );
-        const candidateIds = Array.from(
-          new Set([
-            ...(activeTripId ? [activeTripId] : []),
-            ...[...remoteTrips].reverse().map((t) => t.tripId),
-          ]),
-        );
-        if (candidateIds.length === 0 || cancelled) return;
-
-        for (const candidateId of candidateIds) {
-          const status = await ApiHttpClient.request(
-            ApiEndpoints.TRACKING_STATUS(candidateId),
-            TrackingStatusSchema,
-          );
-          if (cancelled) return;
-          if (status.destStation) {
-            setBackendDestStation(status.destStation);
+        if (cancelled) return;
+        if (status.destStation) {
+          setBackendDestStation(status.destStation);
+        }
+        if (status.triggerAlarm && !status.isAwake) {
+          if (status.etaMins !== undefined && status.etaMins !== null) {
+            setBackendEtaMin(Math.max(1, Math.round(status.etaMins)));
           }
-          if (status.triggerAlarm && !status.isAwake) {
-            if (status.etaMins !== undefined && status.etaMins !== null) {
-              setBackendEtaMin(Math.max(1, Math.round(status.etaMins)));
-            }
-            setTriggeredTripId(candidateId);
-            setIsRingingMode(true);
-            return;
-          }
+          setTriggeredTripId(tripId);
+          setIsRingingMode(true);
         }
       } catch {
         // Ignore transient polling errors
       }
     };
     void checkStatus();
-    const timer = setInterval(() => void checkStatus(), 2000);
+    const timer = setInterval(() => void checkStatus(), 3000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [activeTripId]);
+  }, [alarmArmed, tripId]);
 
   const effectiveEtaMin =
     backendEtaMin !== null
@@ -129,20 +116,11 @@ export default function WakeUpAlarmPage() {
   const triggerWindowMin = leadMin + (isDeadReckoning ? 10 : 0);
 
   useEffect(() => {
-    if (sleepSession?.acknowledged) return;
-    if (
-      gps.triggerAlarm ||
-      (gps.distanceToTargetKm !== null && effectiveEtaMin <= triggerWindowMin)
-    ) {
+    if (!alarmArmed || sleepSession?.acknowledged) return;
+    if (gps.triggerAlarm) {
       setIsRingingMode(true);
     }
-  }, [
-    sleepSession?.acknowledged,
-    gps.triggerAlarm,
-    gps.distanceToTargetKm,
-    effectiveEtaMin,
-    triggerWindowMin,
-  ]);
+  }, [alarmArmed, sleepSession?.acknowledged, gps.triggerAlarm]);
 
   const shouldPlaySound = isRingingMode && !Boolean(sleepSession?.acknowledged && slidePct >= 85);
   useWakeAlarm(shouldPlaySound, !shouldPlaySound);
@@ -150,9 +128,26 @@ export default function WakeUpAlarmPage() {
   const handleSetAlarm = async () => {
     setSavingAlarm(true);
     setAlarmArmedNotice(false);
+    setAlarmCancelledNotice(false);
     try {
       await setDestinationAlarm(tripId, leadMin);
+      setAlarmArmed(true);
       setAlarmArmedNotice(true);
+    } finally {
+      setSavingAlarm(false);
+    }
+  };
+
+  const handleCancelAlarm = async () => {
+    setSavingAlarm(true);
+    try {
+      if (tripId) {
+        await acknowledgeSleepAlarm(tripId);
+      }
+      setAlarmArmed(false);
+      setAlarmArmedNotice(false);
+      setIsRingingMode(false);
+      setAlarmCancelledNotice(true);
     } finally {
       setSavingAlarm(false);
     }
@@ -321,7 +316,7 @@ export default function WakeUpAlarmPage() {
                 </span>
               </span>
               <p className="font-body text-body-sm text-light-on-surface-variant leading-snug">
-                Applies to your journey&apos;s final destination (across all connecting legs)
+                Alerts you before reaching your final arrival station.
               </p>
             </div>
 
@@ -338,12 +333,35 @@ export default function WakeUpAlarmPage() {
                 <span>{savingAlarm ? 'Setting Alarm…' : 'Set Destination Alarm'}</span>
               </button>
 
+              {alarmArmed && (
+                <button
+                  type="button"
+                  disabled={savingAlarm}
+                  onClick={() => void handleCancelAlarm()}
+                  className="w-full rounded-full py-gutter-md px-gutter-lg border border-light-outline-variant bg-light-surface-container-lowest text-light-error font-label text-label-lg hover:bg-light-error-container/25 transition-colors flex items-center justify-center gap-gutter-sm disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    notifications_off
+                  </span>
+                  <span>Cancel Alarm</span>
+                </button>
+              )}
+
               {alarmArmedNotice && (
                 <p
                   role="status"
                   className="text-center font-label text-label-sm text-light-emerald"
                 >
-                  Alarm armed for {leadMin} min before current destination
+                  Alarm set for {leadMin} minutes before {finalDestination}
+                </p>
+              )}
+
+              {alarmCancelledNotice && (
+                <p
+                  role="status"
+                  className="text-center font-label text-label-sm text-light-on-surface-variant"
+                >
+                  Alarm cancelled.
                 </p>
               )}
             </div>

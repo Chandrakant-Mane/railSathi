@@ -25,7 +25,7 @@ interface RailState {
   sleepSession: SleepSession | null;
   errorMessage: string | null;
 
-  initializeApp: () => Promise<void>;
+  initializeApp: (force?: boolean) => Promise<void>;
   setActiveTripId: (tripId: string) => Promise<void>;
   setDraftTicket: (ticket: ParsedTicket | null) => void;
   saveDraftTicket: (ticket: ParsedTicket) => Promise<Journey>;
@@ -53,8 +53,8 @@ export const useRailStore = create<RailState>((set, get) => ({
   sleepSession: null,
   errorMessage: null,
 
-  initializeApp: async () => {
-    if (get().initialized || get().loading) return;
+  initializeApp: async (force = false) => {
+    if (!force && (get().initialized || get().loading)) return;
     set({ loading: true, errorMessage: null });
     try {
       await journeyClientService.bootstrapInitialData();
