@@ -14,6 +14,16 @@ export function formatTdrRemaining(totalMinutes: number): string {
   return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m left`;
 }
 
+export function formatEtaDuration(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.round(totalMinutes));
+  if (clamped < 60) {
+    return `${clamped} min`;
+  }
+  const hrs = Math.floor(clamped / 60);
+  const mins = clamped % 60;
+  return mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+}
+
 export function formatIstTime(date: Date): string {
   return new Intl.DateTimeFormat('en-IN', {
     hour: '2-digit',

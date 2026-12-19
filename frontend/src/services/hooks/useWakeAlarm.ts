@@ -12,6 +12,7 @@ export function useWakeAlarm(active: boolean, acknowledged: boolean): void {
     }
 
     void sensorAlarmService.requestWakeLock();
+    sensorAlarmService.triggerAlarmVibrationAndSound();
     return () => {
       sensorAlarmService.stopAlarmEffects();
       void sensorAlarmService.releaseWakeLock();

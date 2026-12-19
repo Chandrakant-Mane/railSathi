@@ -9,9 +9,16 @@ export interface GpsReading {
   signalMode: SignalMode;
 }
 
+export interface TelemetryResult {
+  etaMins: number | null;
+  distanceKm: number;
+  mode: string;
+  triggerAlarm: boolean;
+}
+
 export interface SensorAlarmService {
   determineSignalMode(accuracyMeters: number, speedKmh: number, distanceToTargetKm: number): SignalMode;
-  queueOrSendTelemetry(tripId: string, reading: GpsReading): Promise<void>;
+  queueOrSendTelemetry(tripId: string, reading: GpsReading): Promise<TelemetryResult | null>;
   requestWakeLock(): Promise<void>;
   releaseWakeLock(): Promise<void>;
   triggerAlarmVibrationAndSound(): void;

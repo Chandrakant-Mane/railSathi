@@ -403,22 +403,86 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     return seed?.sleepSession ?? null;
   }
 
-  public async acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null> {
+  public async setDestinationAlarm(
+    tripId: string,
+    wakeLeadMin: number,
+  ): Promise<SleepSession | null> {
+    const clamped = Math.min(60, Math.max(5, Math.round(wakeLeadMin)));
+    let destStation: string | undefined;
+    let targetLat: number | undefined;
+    let targetLon: number | undefined;
+
     if (ApiHttpClient.isBackendConfigured()) {
       try {
+        const alarmResSchema = z.object({
+          tripId: z.string(),
+          destStation: z.string().optional(),
+          destLat: z.number().optional(),
+          destLng: z.number().optional(),
+          wakeLeadMin: z.number().optional(),
+          isAwake: z.boolean().optional(),
+        });
+        const res = await ApiHttpClient.request(
+          ApiEndpoints.TRIP_ALARM(tripId),
+          alarmResSchema,
+          { method: 'PATCH', body: { wakeLeadMin: clamped } },
+        );
+        destStation = res.destStation;
+        targetLat = res.destLat;
+        targetLon = res.destLng;
+      } catch {
+        // Persist locally offline if backend unreachable
+      }
+    }
+
+    const current = await this.getSleepSession(tripId);
+    if (!current) return null;
+    const updated: SleepSession = {
+      ...current,
+      tripId,
+      wakeLeadMin: clamped,
+      acknowledged: false,
+      ...(destStation ? { targetStationName: destStation } : {}),
+      ...(targetLat !== undefined ? { targetLat } : {}),
+      ...(targetLon !== undefined ? { targetLon } : {}),
+    };
+    await offlineStoreRepo.saveSleepSession(updated);
+    return updated;
+  }
+
+  public async acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null> {
+    const current = await this.getSleepSession(tripId);
+    if (ApiHttpClient.isBackendConfigured()) {
+      try {
+        const ackSchema = z.object({
+          tripId: z.string().optional(),
+          isAwake: z.boolean().optional(),
+          acknowledged: z.boolean().optional(),
+          escalationSecondsLeft: z.number().int().nonnegative().optional(),
+        });
         const res = await ApiHttpClient.request(
           ApiEndpoints.TRACKING_ACK(tripId),
-          SleepSessionSchema,
+          SleepSessionSchema.or(ackSchema),
           { method: 'POST', body: { acknowledged: true } },
         );
-        await offlineStoreRepo.saveSleepSession(res);
-        return res;
+        if ('trainTitle' in res) {
+          await offlineStoreRepo.saveSleepSession(res);
+          return res;
+        }
+        if (current) {
+          const merged: SleepSession = {
+            ...current,
+            acknowledged: res.acknowledged ?? res.isAwake ?? true,
+            escalationSecondsLeft: res.escalationSecondsLeft ?? 0,
+          };
+          await offlineStoreRepo.saveSleepSession(merged);
+          return merged;
+        }
       } catch {
         // Persist locally offline
       }
     }
 
-    const current = await this.getSleepSession(tripId);
     if (!current) return null;
     const updated: SleepSession = { ...current, acknowledged: true };
     await offlineStoreRepo.saveSleepSession(updated);
