@@ -24,19 +24,7 @@ export default function TrackJourneysPage() {
 
   return (
     <>
-      <AppHeader
-        title="Journeys"
-        rightSlot={
-          <span
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-sm shrink-0"
-          >
-            <span className="tabular-nums">
-              {loading ? 'Syncing…' : `${trips.length} ${trips.length === 1 ? 'trip' : 'trips'}`}
-            </span>
-          </span>
-        }
-      />
+      <AppHeader title="Journeys" />
 
       <AuthGuard>
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
@@ -66,13 +54,7 @@ export default function TrackJourneysPage() {
               ].map((leg) => ({ trip, leg })),
             )
             .map(({ trip, leg }) => {
-              const isSafe = trip.riskLevel === 'SAFE';
               const isMissed = trip.riskLevel === 'MISSED' || trip.riskLevel === 'HIGH_RISK';
-              const badgeClass = isSafe
-                ? 'bg-light-emerald-container text-light-on-emerald-container'
-                : isMissed
-                  ? 'bg-light-error-container text-light-on-error-container'
-                  : 'bg-light-amber-container text-light-on-amber-container';
               const delayTextClass =
                 leg.delayMinutes > 0
                   ? isMissed
@@ -83,51 +65,70 @@ export default function TrackJourneysPage() {
               return (
                 <article
                   key={`${trip.tripId}-leg-${leg.legNumber}`}
-                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md hover:border-light-primary transition-colors duration-state-change ease-state-change"
+                  className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl shadow-sm overflow-hidden flex flex-col hover:border-light-primary/60 transition-colors duration-state-change ease-state-change"
                 >
-                  <Link href={APP_ROUTES.TRACK_DETAIL(trip.tripId)} className="flex flex-col gap-gutter-md">
+                  <Link href={APP_ROUTES.TRACK_DETAIL(trip.tripId)} className="p-gutter-lg flex flex-col gap-gutter-md">
                     <header className="flex items-start justify-between gap-gutter-sm">
-                      <div className="flex flex-col gap-gutter-xs">
-                        <h2 className="font-title text-title-md text-light-on-surface">
-                          {leg.trainNo} {leg.trainName}
-                        </h2>
-                        <p className="font-body text-body-sm text-light-on-surface-variant">
-                          {leg.fromStation} → {leg.toStation}
-                        </p>
+                      <div className="flex items-start gap-gutter-md min-w-0">
+                        <span className="w-10 h-10 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                            train
+                          </span>
+                        </span>
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <span className="font-mono text-label-sm text-light-primary tracking-wide tabular-nums">
+                            TRAIN {leg.trainNo}
+                          </span>
+                          <h2 className="font-headline text-title-md text-light-on-surface leading-snug break-words">
+                            {leg.trainName}
+                          </h2>
+                        </div>
                       </div>
-                      <span
-                        role="status"
-                        className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${badgeClass}`}
-                      >
-                        {leg.statusLabel}
-                      </span>
                     </header>
 
-                    <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
-                      <div className="flex flex-col gap-gutter-xs">
-                        <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Departure
+                    <div className="rounded-xl bg-light-surface-container-low border border-light-outline-variant/50 p-gutter-md flex flex-col gap-gutter-sm">
+                      <div className="flex items-center gap-gutter-sm">
+                        <span className="font-body text-body-sm font-medium text-light-on-surface flex-1 min-w-0 break-words">
+                          {leg.fromStation}
                         </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                          {leg.scheduledDeparture}
+                        <div className="flex items-center gap-1 shrink-0 px-1" aria-hidden="true">
+                          <span className="w-1.5 h-1.5 rounded-full bg-light-primary" />
+                          <span className="w-5 border-t border-dashed border-light-outline" />
+                          <span className="material-symbols-outlined text-[15px] text-light-primary">
+                            arrow_forward
+                          </span>
+                        </div>
+                        <span className="font-body text-body-sm font-medium text-light-on-surface flex-1 min-w-0 text-right break-words">
+                          {leg.toStation}
                         </span>
                       </div>
-                      <div className="flex flex-col gap-gutter-xs">
-                        <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Arrival
-                        </span>
-                        <span className={`font-mono text-mono-sm tabular-nums ${delayTextClass}`}>
-                          {leg.scheduledArrival}
-                        </span>
+
+                      <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant/50">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-label text-[11px] uppercase tracking-wide text-light-on-surface-variant">
+                            Departure
+                          </span>
+                          <span className="font-mono text-mono-sm font-medium text-light-on-surface tabular-nums">
+                            {leg.scheduledDeparture}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5 text-right">
+                          <span className="font-label text-[11px] uppercase tracking-wide text-light-on-surface-variant">
+                            Arrival
+                          </span>
+                          <span className={`font-mono text-mono-sm font-medium tabular-nums ${delayTextClass}`}>
+                            {leg.scheduledArrival}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </Link>
 
-                  <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-gutter-sm">
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                  <footer className="px-gutter-lg py-gutter-sm bg-light-surface-container-low/50 border-t border-light-outline-variant/70 flex items-center justify-between gap-gutter-sm">
+                    <span className="font-mono text-label-sm text-light-on-surface-variant tabular-nums">
                       PNR {leg.pnr}
                     </span>
-                    <div className="flex items-center gap-gutter-sm">
+                    <div className="flex items-center gap-gutter-sm shrink-0">
                       <button
                         type="button"
                         disabled={deletingId === `${trip.tripId}-${leg.legNumber}`}
@@ -140,24 +141,18 @@ export default function TrackJourneysPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-error hover:bg-light-error-container/40 disabled:opacity-50 transition-colors"
+                        className="px-gutter-md py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-error hover:bg-light-error-container/30 disabled:opacity-50 transition-colors"
                       >
-                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                          delete
-                        </span>
-                        <span>{deletingId === `${trip.tripId}-${leg.legNumber}` ? 'Removing…' : 'Remove'}</span>
+                        {deletingId === `${trip.tripId}-${leg.legNumber}` ? 'Removing…' : 'Remove'}
                       </button>
                       <Link
                         href={APP_ROUTES.TRACK_DETAIL(trip.tripId)}
-                        className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:opacity-90 transition-opacity"
+                        className="px-gutter-md py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-primary hover:bg-light-primary-container/30 transition-colors"
                       >
-                        <span>Track</span>
-                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                          arrow_forward
-                        </span>
+                        Track
                       </Link>
                     </div>
-                  </div>
+                  </footer>
                 </article>
               );
             })}

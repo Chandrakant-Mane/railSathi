@@ -170,28 +170,6 @@ export default function HomePage() {
             </div>
           )}
         </section>
-
-        <Link
-          href={APP_ROUTES.SCAN}
-          className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-full px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm shadow-sm hover:border-light-primary transition-colors duration-state-change ease-state-change"
-        >
-          <div className="flex items-center gap-gutter-sm min-w-0">
-            <span className="w-7 h-7 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                photo_camera
-              </span>
-            </span>
-            <span className="font-label text-label-md text-light-on-surface text-pretty">
-              Upload your ticket via Camera to start live tracking
-            </span>
-          </div>
-          <span
-            className="material-symbols-outlined text-light-primary text-title-md shrink-0"
-            aria-hidden="true"
-          >
-            arrow_forward
-          </span>
-        </Link>
       </main>
 
       <BottomTabBar activeTab="home" />

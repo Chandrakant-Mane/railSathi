@@ -103,13 +103,10 @@ export default function PassesProfilePage() {
             <h2 className="font-headline text-headline-md text-light-on-surface">
               Rail Passes
             </h2>
-            <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
-              {passes.length} saved
-            </span>
           </div>
 
           {passes.length === 0 && (
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg text-center">
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-lg text-center">
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 No saved passes yet. Scan a season pass to track its expiry date.
               </p>
@@ -128,57 +125,58 @@ export default function PassesProfilePage() {
             return (
               <article
                 key={pass.passId}
-                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
+                className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl shadow-sm overflow-hidden flex flex-col"
               >
-                <header className="flex items-start justify-between gap-gutter-sm">
-                  <div className="flex flex-col gap-gutter-xs">
-                    <button
-                      type="button"
-                      onClick={() => setEditingPass(pass)}
-                      className="text-left font-title text-title-md text-light-on-surface hover:text-light-primary transition-colors"
+                <div className="p-gutter-lg flex flex-col gap-gutter-md">
+                  <header className="flex items-start justify-between gap-gutter-sm">
+                    <div className="flex items-start gap-gutter-md min-w-0">
+                      <span className="w-10 h-10 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                          badge
+                        </span>
+                      </span>
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingPass(pass)}
+                          className="text-left font-headline text-title-md text-light-on-surface hover:text-light-primary transition-colors leading-snug"
+                        >
+                          {pass.title}
+                        </button>
+                        <p className="font-body text-body-sm text-light-on-surface-variant break-words">
+                          {pass.fromStation} ↔ {pass.toStation}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      role="status"
+                      className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${statusStyle}`}
                     >
-                      {pass.title}
-                    </button>
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      {pass.routeLabel}
-                    </p>
-                  </div>
-                  <span
-                    role="status"
-                    className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${statusStyle}`}
-                  >
-                    {pass.statusLabel}
-                  </span>
-                </header>
+                      {pass.statusLabel}
+                    </span>
+                  </header>
 
-                <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
-                  <div className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      {pass.passCodeLabel}
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {pass.passCodeValue}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      {pass.secondaryLabel}
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                      {pass.secondaryValue}
-                    </span>
+                  <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant/50 rounded-xl p-gutter-md">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="font-label text-[11px] uppercase tracking-wide text-light-on-surface-variant">
+                        {pass.passCodeLabel}
+                      </span>
+                      <span className="font-body text-body-sm font-medium text-light-on-surface break-words">
+                        {pass.passCodeValue}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0 text-right">
+                      <span className="font-label text-[11px] uppercase tracking-wide text-light-on-surface-variant">
+                        {pass.secondaryLabel}
+                      </span>
+                      <span className="font-mono text-mono-sm font-medium text-light-on-surface tabular-nums">
+                        {pass.secondaryValue}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <footer className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant gap-gutter-sm">
-                  <button
-                    type="button"
-                    onClick={() => setEditingPass(pass)}
-                    className="font-body text-body-sm text-light-on-surface-variant hover:text-light-primary text-left"
-                  >
-                    {pass.footerHint} • Edit
-                  </button>
-
+                <footer className="px-gutter-lg py-gutter-sm bg-light-surface-container-low/50 border-t border-light-outline-variant/70 flex items-center justify-end gap-gutter-sm">
                   {pass.actionType !== 'QR' && (
                     <Link
                       href={
@@ -186,11 +184,18 @@ export default function PassesProfilePage() {
                           ? APP_ROUTES.TRACK_DETAIL(pass.linkedTripId)
                           : APP_ROUTES.TRACK
                       }
-                      className="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary hover:underline shrink-0"
+                      className="px-gutter-md py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-primary hover:bg-light-primary-container/30 transition-colors shrink-0"
                     >
-                      <span>Live Status →</span>
+                      Live Status
                     </Link>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setEditingPass(pass)}
+                    className="px-gutter-md py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-primary hover:bg-light-primary-container/30 transition-colors"
+                  >
+                    Edit
+                  </button>
                 </footer>
               </article>
             );

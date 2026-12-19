@@ -194,11 +194,6 @@ function RailwayDateTimeField({
         <span className="font-label text-label-md text-light-on-surface-variant">
           {label}
         </span>
-        {value.trim() && (
-          <span className="font-mono text-[11px] text-light-primary tabular-nums">
-            {value}
-          </span>
-        )}
       </div>
       <div className="grid grid-cols-2 gap-gutter-xs">
         <label className="relative flex items-center">
@@ -490,18 +485,7 @@ export default function ParsedTicketReviewPage() {
 
   return (
     <>
-      <AppHeader
-        title="Review Journey"
-        backHref={APP_ROUTES.SCAN}
-        rightSlot={
-          <span
-            role="status"
-            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
-          >
-            <span>{form.autoExtracted ? 'Scanned' : 'Manual'}</span>
-          </span>
-        }
-      />
+      <AppHeader title="Review Journey" backHref={APP_ROUTES.SCAN} />
 
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
         <form onSubmit={handleSave} className="flex flex-col gap-gutter-lg">

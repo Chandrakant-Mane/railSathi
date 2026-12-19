@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import type { NextTrainsList } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
@@ -33,28 +33,20 @@ export default function NextAvailableTrainsPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-background border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm min-w-0">
-          <Link
-            href={APP_ROUTES.ALERTS}
-            aria-label="Back to Notifications & Alerts"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              arrow_back
-            </span>
-          </Link>
-          <h1 className="font-headline text-label-lg text-light-on-surface truncate">
-            Next Trains: {data ? `${data.fromStation} → ${data.toStation}` : 'Loading…'}
-          </h1>
-        </div>
-
-        <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
-          {data?.afterTimeLabel ?? '—'}
-        </span>
-      </header>
+      <AppHeader title="Next Trains" backHref={APP_ROUTES.ALERTS} />
 
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex flex-col min-w-0">
+            <span className="font-title text-title-sm text-light-on-surface truncate">
+              {data ? `${data.fromStation} → ${data.toStation}` : 'Loading route…'}
+            </span>
+          </div>
+          <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-md bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
+            {data?.afterTimeLabel ?? '—'}
+          </span>
+        </div>
+
         <div className="flex items-center gap-gutter-sm" role="tablist" aria-label="Filter next trains">
           {(
             [
@@ -87,7 +79,7 @@ export default function NextAvailableTrainsPage() {
           {filteredTrains.map((train) => (
             <article
               key={train.trainNo}
-              className={`bg-light-surface-container-lowest rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-sm ${
+              className={`bg-light-surface-container-lowest rounded-2xl p-gutter-lg shadow-sm flex flex-col gap-gutter-sm ${
                 train.highlighted
                   ? 'border-2 border-light-primary'
                   : 'border border-light-outline-variant'

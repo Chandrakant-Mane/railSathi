@@ -28,7 +28,7 @@ export function AppHeader({ title, backHref, rightSlot }: AppHeaderProps) {
 
         <Link
           href={APP_ROUTES.HOME}
-          className="inline-flex items-center gap-gutter-xs shrink-0"
+          className="inline-flex items-center shrink-0"
           aria-label={envConfig.appName}
         >
           <span className="w-8 h-8 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center">
@@ -40,14 +40,7 @@ export function AppHeader({ title, backHref, rightSlot }: AppHeaderProps) {
               train
             </span>
           </span>
-          <span className="hidden sm:inline font-headline text-title-md text-light-on-surface">
-            {envConfig.appName}
-          </span>
         </Link>
-
-        <span className="hidden sm:inline text-light-outline-variant" aria-hidden="true">
-          /
-        </span>
 
         <h1 className="font-headline text-headline-md text-light-on-surface truncate">
           {title}
