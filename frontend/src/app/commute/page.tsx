@@ -28,15 +28,6 @@ const LiveCheckSchema = z.object({
   emailAlertSent: z.boolean().optional(),
 });
 
-function formatStopsLabel(stops: number[]): string {
-  const sorted = [...stops].sort((a, b) => b - a);
-  if (sorted.length === 0) return 'Not set';
-  if (sorted.length === 1) {
-    return sorted[0] === 1 ? '1 station before' : `${sorted[0]} stations before`;
-  }
-  return `${sorted.join(' & ')} stations before`;
-}
-
 export default function DailyCommutePage() {
   const { hydrated, user } = useAuthStore();
   const [trains, setTrains] = useState<CommuteTrain[]>([]);
@@ -415,16 +406,6 @@ export default function DailyCommutePage() {
                       </dt>
                       <dd className="font-body text-body-md text-light-on-surface font-medium break-words">
                         {train.toStation}
-                      </dd>
-                    </div>
-
-                    <div className="flex flex-col gap-0.5 col-span-2 pt-gutter-xs border-t border-light-outline-variant/60">
-                      <dt className="font-label text-label-sm text-light-on-surface-variant">
-                        Email Reminder
-                      </dt>
-                      <dd className="font-body text-body-sm text-light-on-surface break-words">
-                        {formatStopsLabel(train.notifyStopsBefore)}
-                        {train.userEmail ? ` — ${train.userEmail}` : ''}
                       </dd>
                     </div>
                   </dl>
