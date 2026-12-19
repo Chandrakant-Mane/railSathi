@@ -99,21 +99,15 @@ export default function WakeUpAlarmPage() {
     };
   }, [alarmArmed, tripId]);
 
-  const effectiveEtaMin =
+  const liveEtaMin =
     backendEtaMin !== null
       ? backendEtaMin
       : gps.etaMins !== null
         ? Math.max(1, Math.round(gps.etaMins))
-        : gps.distanceToTargetKm !== null
-          ? Math.max(
-              1,
-              Math.round((gps.distanceToTargetKm / Math.max(20, gps.speedKmh || 60)) * 60),
-            )
-          : (sleepSession?.arrivingInMin ?? 10);
+        : null;
 
   const isDeadReckoning =
     (sleepSession?.signalMode ?? gps.signalMode) === 'DEAD_RECKONING';
-  const triggerWindowMin = leadMin + (isDeadReckoning ? 10 : 0);
 
   useEffect(() => {
     if (!alarmArmed || sleepSession?.acknowledged) return;
@@ -400,13 +394,27 @@ export default function WakeUpAlarmPage() {
                 </span>
                 <div className="flex flex-col gap-gutter-xs min-w-0">
                   <span className="font-title text-title-md text-light-on-surface truncate">
-                    Your {finalDestination} is near
+                    {finalDestination}
                   </span>
                   <span className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-                    Arrives in{' '}
-                    <span className="font-title text-light-primary">
-                      ~ {formatEtaDuration(effectiveEtaMin)}
-                    </span>
+                    {liveEtaMin !== null ? (
+                      <>
+                        Arrives in{' '}
+                        <span className="font-title text-light-primary">
+                          ~ {formatEtaDuration(liveEtaMin)}
+                        </span>
+                        {gps.distanceToTargetKm !== null ? ` · ${gps.distanceToTargetKm} km away` : ''}
+                      </>
+                    ) : gps.distanceToTargetKm !== null ? (
+                      <>
+                        <span className="font-title text-light-primary">
+                          {gps.distanceToTargetKm} km away
+                        </span>
+                        {` · ${leadMin} min alert`}
+                      </>
+                    ) : (
+                      <>Alert set for {leadMin} min before arrival</>
+                    )}
                   </span>
                 </div>
               </div>
