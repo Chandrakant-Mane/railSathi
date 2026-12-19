@@ -179,6 +179,7 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       return ApiHttpClient.request(ApiEndpoints.SCAN_TICKET(), ParsedTicketSchema, {
         method: 'POST',
         body: { documentId: presign.documentId, s3Key: presign.s3Key },
+        timeoutMs: 30000,
       });
     }
 
@@ -195,6 +196,7 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       return ApiHttpClient.request(ApiEndpoints.SCAN_PASS(), ParsedPassSchema, {
         method: 'POST',
         body: { documentId: presign.documentId, s3Key: presign.s3Key },
+        timeoutMs: 30000,
       });
     }
 

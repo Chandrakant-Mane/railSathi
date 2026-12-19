@@ -49,10 +49,11 @@ export class ApiHttpClient {
       }
     }
 
+    const timeoutMs = options.timeoutMs ?? envConfig.httpTimeoutMs;
     const controller = new AbortController();
     const timeoutId = setTimeout(
-      () => controller.abort(),
-      options.timeoutMs ?? envConfig.httpTimeoutMs,
+      () => controller.abort(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`)),
+      timeoutMs,
     );
 
     try {
@@ -83,6 +84,14 @@ export class ApiHttpClient {
           `Response validation failed: ${err.issues.map((i) => i.message).join(', ')}`,
           500,
           'SCHEMA_VALIDATION_ERROR',
+          correlationId,
+        );
+      }
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new ApiClientError(
+          `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`,
+          408,
+          'REQUEST_TIMEOUT',
           correlationId,
         );
       }

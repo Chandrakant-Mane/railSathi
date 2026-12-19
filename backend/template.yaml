@@ -5,7 +5,7 @@ Description: RailSathi Backend - Integrated Serverless Microservices
 Globals:
   Function:
     Runtime: python3.13
-    Timeout: 20
+    Timeout: 30
     MemorySize: 512
 
 Parameters:
@@ -134,9 +134,9 @@ Resources:
           PRESIGN_EXPIRY_SECONDS: "300"
           MAX_FILE_SIZE_BYTES: "5242880"
           ALLOWED_MIME_TYPES: "image/jpeg,image/png,image/webp,application/pdf"
-          BEDROCK_ENABLED: "true"
+          BEDROCK_ENABLED: "false"
           BEDROCK_MODEL_ID: !Ref BedrockModelId
-          VISION_TIMEOUT_SECONDS: "10"
+          VISION_TIMEOUT_SECONDS: "25"
           GEMINI_MODEL_ID: !Ref GeminiModelId
           GEMINI_API_KEY_PARAM: !Ref GeminiApiKeyParam
           DYNAMODB_PASSES_TABLE: !Ref PassesTable
