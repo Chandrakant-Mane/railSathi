@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
 import { IndiaRailMap } from '@/components/map/IndiaRailMap';
+import { LanguageToggle } from '@/components/nav/LanguageToggle';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import type { RouteGeometry } from '@/schemas/railSchemas';
 import { useAuthStore } from '@/services/hooks/useAuthStore';
@@ -169,6 +170,7 @@ export default function HomePage() {
         </div>
 
         <div className="flex items-center gap-gutter-sm">
+          <LanguageToggle />
           <Link
             href={APP_ROUTES.WAKE_UP}
             aria-label="Wake-Up Alarm"

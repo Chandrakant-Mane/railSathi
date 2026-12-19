@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { z } from 'zod';
 import { envConfig } from '@/config/envConfig';
-import { APP_ROUTES } from '@/constant/appConstants';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { ApiEndpoints } from '@/http/ApiEndpoints';
 import { ApiHttpClient } from '@/http/ApiHttpClient';
@@ -186,30 +185,7 @@ export default function WakeUpAlarmPage() {
 
   return (
     <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col">
-      <header className="sticky top-0 z-20 bg-light-surface-container-lowest/95 backdrop-blur-md border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm min-w-0">
-          <span
-            className="material-symbols-outlined text-headline-md text-light-primary"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-            aria-hidden="true"
-          >
-            bedtime
-          </span>
-          <h1 className="font-headline text-title-lg text-light-on-surface truncate">
-            Sleep Guardian
-          </h1>
-        </div>
-        <Link
-          href={APP_ROUTES.HOME}
-          aria-label="Back to home"
-          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
-        >
-          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-            arrow_back
-          </span>
-          <span>Back</span>
-        </Link>
-      </header>
+      <AppHeader title="Sleep Guardian" />
 
       <main className="flex-1 px-page-margin py-gutter-xl pb-28 flex flex-col justify-center">
         {!isRingingMode ? (
