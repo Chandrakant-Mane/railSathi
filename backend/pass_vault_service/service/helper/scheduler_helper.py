@@ -139,11 +139,13 @@ class SchedulerHelper:
                 when_label = f"in {offset} days"
 
             email_message = (
-                "RailSathi Pass Expiry Reminder\n\n"
-                f"Your railway pass ({entity.fromStation} <-> {entity.toStation}) "
-                f"expires {when_label} (Valid Until: {entity.validUntil}).\n"
-                f"Pass ID: {entity.passId}\n\n"
-                "Please renew your pass in RailSathi Pass Vault before expiry to avoid travel disruption."
+                "Railway Pass Expiry Reminder\n"
+                "----------------------------\n"
+                f"Route      : {entity.fromStation} <-> {entity.toStation}\n"
+                f"Pass Type  : {entity.passType}\n"
+                f"Expires    : {when_label} ({entity.validUntil})\n"
+                f"Pass ID    : {entity.passId}\n\n"
+                "Please renew your pass before expiry to avoid any travel disruption."
             )
 
             if self._scheduler is None:

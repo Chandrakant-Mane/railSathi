@@ -25,7 +25,6 @@ export default function PassesProfilePage() {
   const { user: authUser, logout } = useAuthStore();
   const { profile, passes, upsertPass, deletePass } = useRailStore();
   const [editingPass, setEditingPass] = useState<TravelPass | null>(null);
-  const [qrModalPass, setQrModalPass] = useState<TravelPass | null>(null);
   const [scanningPass, setScanningPass] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
 
@@ -72,22 +71,7 @@ export default function PassesProfilePage() {
 
   return (
     <>
-      <AppHeader
-        title="Passes & Profile"
-        rightSlot={
-          profile?.irctcLinked ? (
-            <span
-              role="status"
-              className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
-            >
-              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                verified
-              </span>
-              <span>IRCTC Linked</span>
-            </span>
-          ) : undefined
-        }
-      />
+      <AppHeader title="Passes & Profile" />
 
       <AuthGuard>
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-xl">
@@ -195,18 +179,7 @@ export default function PassesProfilePage() {
                     {pass.footerHint} • Edit
                   </button>
 
-                  {pass.actionType === 'QR' ? (
-                    <button
-                      type="button"
-                      onClick={() => setQrModalPass(pass)}
-                      className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-md hover:opacity-90 shrink-0"
-                    >
-                      <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                        qr_code_2
-                      </span>
-                      <span>View QR</span>
-                    </button>
-                  ) : (
+                  {pass.actionType !== 'QR' && (
                     <Link
                       href={
                         pass.linkedTripId
@@ -264,33 +237,6 @@ export default function PassesProfilePage() {
           onSave={upsertPass}
           onDelete={deletePass}
         />
-      )}
-
-      {qrModalPass && (
-        <div className="fixed inset-0 z-40 max-w-md mx-auto bg-light-on-surface/50 flex items-center justify-center p-gutter-lg">
-          <div className="w-full bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-gutter-xl shadow-lg flex flex-col items-center gap-gutter-md text-center">
-            <div className="w-full flex items-center justify-between">
-              <h2 className="font-headline text-headline-md text-light-on-surface">
-                UTS Pass QR
-              </h2>
-              <button
-                type="button"
-                onClick={() => setQrModalPass(null)}
-                className="w-8 h-8 rounded-full bg-light-surface-container-low flex items-center justify-center text-light-on-surface"
-              >
-                <span className="material-symbols-outlined text-title-md">close</span>
-              </button>
-            </div>
-            <div className="w-44 h-44 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center">
-              <span className="material-symbols-outlined text-[96px] text-light-on-surface">
-                qr_code_2
-              </span>
-            </div>
-            <p className="font-mono text-mono-sm text-light-on-surface-variant break-all">
-              {qrModalPass.qrPayload ?? qrModalPass.passCodeValue}
-            </p>
-          </div>
-        </div>
       )}
 
       <BottomTabBar activeTab="availability" />
