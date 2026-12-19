@@ -9,7 +9,9 @@ import { snapToPolyline } from '@/util/geoSnapUtil';
 
 export interface IndiaRailMapProps {
   geometry: RouteGeometry | null;
+  leg2Geometry?: RouteGeometry | null;
   liveGpsCoords?: [number, number] | null;
+  preferUserGps?: boolean;
   signalMode?: SignalMode;
   uncertaintyKm?: number;
   highlightStationCode?: string;
@@ -35,7 +37,9 @@ const TILE_SOURCES: Record<MapStyle, { url: string; attribution: string }> = {
 
 export default function IndiaRailMapLeaflet({
   geometry,
+  leg2Geometry = null,
   liveGpsCoords,
+  preferUserGps = false,
   signalMode = 'GPS_STRONG',
   uncertaintyKm = 0,
   highlightStationCode,
@@ -46,6 +50,7 @@ export default function IndiaRailMapLeaflet({
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const railLayerRef = useRef<L.TileLayer | null>(null);
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
+  const lastFitKeyRef = useRef<string>('');
 
   const [mapStyle, setMapStyle] = useState<MapStyle>('street');
   const [showRailOverlay, setShowRailOverlay] = useState(true);
@@ -164,6 +169,70 @@ export default function IndiaRailMapLeaflet({
           dashArray: '6 5',
         }).addTo(layer);
       }
+    }
+
+    if (leg2Geometry) {
+      if (leg2Geometry.completedCoords.length >= 2) {
+        L.polyline(leg2Geometry.completedCoords, {
+          color: '#FFFFFF',
+          weight: 8,
+          opacity: 0.9,
+        }).addTo(layer);
+        L.polyline(leg2Geometry.completedCoords, {
+          color: '#059669',
+          weight: 4.5,
+        }).addTo(layer);
+      }
+      if (leg2Geometry.upcomingCoords.length >= 2) {
+        L.polyline(leg2Geometry.upcomingCoords, {
+          color: '#FFFFFF',
+          weight: 7,
+          opacity: 0.85,
+        }).addTo(layer);
+        L.polyline(leg2Geometry.upcomingCoords, {
+          color: '#059669',
+          weight: 3.5,
+          dashArray: '6 5',
+        }).addTo(layer);
+      }
+      for (const st of leg2Geometry.stations) {
+        const isEnd = st.role === 'ORIGIN' || st.role === 'DESTINATION' || st.role === 'CURRENT';
+        const marker = L.circleMarker([st.lat, st.lon], {
+          radius: isEnd ? 6.5 : 5,
+          color: '#059669',
+          weight: 2.5,
+          fillColor: st.role === 'DESTINATION' ? '#059669' : '#FFFFFF',
+          fillOpacity: 1,
+        }).addTo(layer);
+        marker.bindTooltip(st.name, {
+          permanent: true,
+          direction: 'right',
+          offset: [8, 0],
+          className: `rs-station-label${isEnd ? ' rs-station-label-active' : ''}`,
+        });
+      }
+      if (leg2Geometry.currentPosition) {
+        const leg2Icon = L.divIcon({
+          className: '',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          html: `<div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
+                   <span class="train-pulse" style="position:absolute;inset:0;border-radius:9999px;background:#059669;"></span>
+                   <span style="position:relative;width:12px;height:12px;border-radius:9999px;background:#059669;border:3px solid #FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,0.3);"></span>
+                 </div>`,
+        });
+        L.marker(leg2Geometry.currentPosition, { icon: leg2Icon })
+          .bindTooltip(`Leg 2: ${leg2Geometry.trainNo}`, {
+            permanent: false,
+            direction: 'top',
+            offset: [0, -12],
+            className: 'rs-station-label',
+          })
+          .addTo(layer);
+      }
+    }
+
+    if (geometry) {
 
       for (const st of geometry.stations) {
         const isHighlight =
@@ -194,11 +263,18 @@ export default function IndiaRailMapLeaflet({
       }
     }
 
-    const activePos = liveGpsCoords
-      ? allCoords.length >= 2
-        ? snapToPolyline(liveGpsCoords, allCoords)
-        : liveGpsCoords
-      : geometry?.currentPosition ?? null;
+    const activePos = preferUserGps
+      ? liveGpsCoords
+        ? allCoords.length >= 2
+          ? snapToPolyline(liveGpsCoords, allCoords)
+          : liveGpsCoords
+        : geometry?.currentPosition ?? null
+      : geometry?.currentPosition ??
+        (liveGpsCoords
+          ? allCoords.length >= 2
+            ? snapToPolyline(liveGpsCoords, allCoords)
+            : liveGpsCoords
+          : null);
 
     if (activePos) {
       const isDeadReckoning = signalMode === 'DEAD_RECKONING';
@@ -247,37 +323,49 @@ export default function IndiaRailMapLeaflet({
       }
     }
 
-    if (allCoords.length >= 2) {
-      const bounds = L.latLngBounds(allCoords);
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: compact ? 8 : 9 });
-    } else if (liveGpsCoords) {
-      map.setView(liveGpsCoords, 13);
+    const combinedCoords: Array<[number, number]> = [
+      ...allCoords,
+      ...(leg2Geometry
+        ? [...leg2Geometry.completedCoords, ...leg2Geometry.upcomingCoords]
+        : []),
+    ];
+
+    const fitKey = `${geometry?.trainNo ?? ''}|${leg2Geometry?.trainNo ?? ''}|${preferUserGps}`;
+    if (lastFitKeyRef.current !== fitKey) {
+      if (preferUserGps && liveGpsCoords) {
+        map.setView(liveGpsCoords, 14, { animate: true });
+        lastFitKeyRef.current = fitKey;
+      } else if (combinedCoords.length >= 2 && leg2Geometry) {
+        const bounds = L.latLngBounds(combinedCoords);
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: compact ? 10 : 12 });
+        lastFitKeyRef.current = fitKey;
+      } else if (geometry?.currentPosition) {
+        map.setView(geometry.currentPosition, compact ? 10 : 11, { animate: true });
+        lastFitKeyRef.current = fitKey;
+      } else if (allCoords.length >= 2) {
+        const bounds = L.latLngBounds(allCoords);
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: compact ? 8 : 9 });
+        lastFitKeyRef.current = fitKey;
+      } else if (liveGpsCoords) {
+        map.setView(liveGpsCoords, 13);
+        lastFitKeyRef.current = fitKey;
+      }
     }
-  }, [geometry, liveGpsCoords, signalMode, uncertaintyKm, highlightStationCode, compact]);
+  }, [geometry, leg2Geometry, liveGpsCoords, preferUserGps, signalMode, uncertaintyKm, highlightStationCode, compact]);
 
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
-    if (liveGpsCoords) {
+    if (preferUserGps && liveGpsCoords) {
       map.setView(liveGpsCoords, 14, { animate: true });
-      return;
-    }
-    if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          map.setView([pos.coords.latitude, pos.coords.longitude], 14, { animate: true });
-        },
-        () => {
-          if (geometry?.currentPosition) {
-            map.setView(geometry.currentPosition, 11, { animate: true });
-          }
-        },
-        { enableHighAccuracy: true, timeout: 10000 },
-      );
       return;
     }
     if (geometry?.currentPosition) {
       map.setView(geometry.currentPosition, 11, { animate: true });
+      return;
+    }
+    if (liveGpsCoords) {
+      map.setView(liveGpsCoords, 14, { animate: true });
     }
   };
 

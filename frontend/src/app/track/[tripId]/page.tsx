@@ -2,11 +2,16 @@
 
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
 import { AppHeader } from '@/components/nav/AppHeader';
-import { IndiaRailMap } from '@/components/map/IndiaRailMap';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
+import {
+  WhereIsMyTrainTimeline,
+  type LiveTrainSummary,
+} from '@/components/track/WhereIsMyTrainTimeline';
+import type { RouteGeometry } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
 const DEMO_DELAY_STEPS = [20, 45, 0] as const;
@@ -17,13 +22,69 @@ export default function IndividualLiveJourneyPage({
   params: Promise<{ tripId: string }>;
 }) {
   const { tripId } = use(params);
+  const searchParams = useSearchParams();
+  const legParam = Number(searchParams.get('leg') ?? '1');
   const { trips, activeGeometry, setActiveTripId, applyDemoDelay } = useRailStore();
   const [stepIdx, setStepIdx] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
   const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>('Locating…');
+  const [selectedLegGeometry, setSelectedLegGeometry] = useState<RouteGeometry | null>(null);
+  const [liveTrainInfo, setLiveTrainInfo] = useState<LiveTrainSummary | null>(null);
+  const [refreshingLive, setRefreshingLive] = useState(false);
 
   const trip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
+  const allLegs = trip
+    ? [trip.leg1, ...(trip.leg2 ? [trip.leg2] : []), ...(trip.additionalLegs ?? [])]
+    : [];
+  const selectedLeg = allLegs.find((l) => l.legNumber === legParam) ?? trip?.leg1 ?? null;
+
+  const loadSelectedLegData = async () => {
+    if (!selectedLeg || !envConfig.apiBaseUrl) return;
+    setRefreshingLive(true);
+    try {
+      const query = selectedLeg.toStation
+        ? `?to=${encodeURIComponent(selectedLeg.toStation)}`
+        : '';
+      const [geomRes, liveRes] = await Promise.all([
+        fetch(
+          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/geometry${query}`,
+          { cache: 'no-store' },
+        ),
+        fetch(
+          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/live`,
+          { cache: 'no-store' },
+        ),
+      ]);
+      if (geomRes.ok) {
+        const gJson = await geomRes.json();
+        const gData = gJson?.data ?? gJson;
+        if (gData?.trainNo) setSelectedLegGeometry(gData as RouteGeometry);
+      }
+      if (liveRes.ok) {
+        const lJson = await liveRes.json();
+        const lData = lJson?.data ?? lJson;
+        if (lData?.trainNo) setLiveTrainInfo(lData as LiveTrainSummary);
+      }
+    } catch {
+      // Keep last valid data
+    } finally {
+      setRefreshingLive(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedLeg || !envConfig.apiBaseUrl) {
+      setSelectedLegGeometry(null);
+      setLiveTrainInfo(null);
+      return;
+    }
+    void loadSelectedLegData();
+    const timer = setInterval(() => void loadSelectedLegData(), 30_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [selectedLeg?.trainNo, selectedLeg?.toStation]);
 
   useEffect(() => {
     if (tripId) {
@@ -108,18 +169,22 @@ export default function IndividualLiveJourneyPage({
               </span>
             </div>
 
-            <div className="relative w-full h-64 md:h-96 bg-light-surface-container-low rounded-md overflow-hidden">
-              <IndiaRailMap
-                geometry={
-                  activeGeometry && activeGeometry.trainNo === trip.leg1.trainNo
+            <WhereIsMyTrainTimeline
+              geometry={
+                selectedLegGeometry &&
+                selectedLeg &&
+                selectedLegGeometry.trainNo === selectedLeg.trainNo
+                  ? selectedLegGeometry
+                  : activeGeometry &&
+                      selectedLeg &&
+                      activeGeometry.trainNo === selectedLeg.trainNo
                     ? activeGeometry
                     : null
-                }
-                liveGpsCoords={liveGps}
-                highlightStationCode={trip.transferStationCode}
-                compact
-              />
-            </div>
+              }
+              live={liveTrainInfo}
+              onRefresh={() => void loadSelectedLegData()}
+              refreshing={refreshingLive}
+            />
           </div>
         </section>
 

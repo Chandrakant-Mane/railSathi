@@ -26,6 +26,10 @@ from translate_service.controller import router as translate_router
 from pass_vault_service.exception.global_exception_handler import (
     register_exception_handlers as register_pass_exceptions,
 )
+from railradar_service.controller.rail_controller import router as rail_router
+from railradar_service.exception.global_exception_handler import (
+    register_exception_handlers as register_rail_exceptions,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -52,6 +56,7 @@ def create_integrated_app() -> FastAPI:
     register_ocr_exceptions(app)
     register_pass_exceptions(app)
     register_trip_exceptions(app)
+    register_rail_exceptions(app)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request, exc: Exception):  # type: ignore[no-untyped-def]
@@ -70,6 +75,7 @@ def create_integrated_app() -> FastAPI:
     app.include_router(cab_router)
     app.include_router(commute_router)
     app.include_router(translate_router)
+    app.include_router(rail_router)
 
     @app.get("/health", tags=["Health"])
     def health_check() -> dict:
@@ -79,6 +85,8 @@ def create_integrated_app() -> FastAPI:
                 "auth_service",
                 "ocr_service",
                 "pass_vault_service",
+                "journey_gps_service",
+                "railradar_service",
                 "journey_gps_service",
                 "cab_service",
                 "daily_commute_service",
