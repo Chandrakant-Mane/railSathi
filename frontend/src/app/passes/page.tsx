@@ -60,7 +60,7 @@ export default function PassesProfilePage() {
         statusTone: 'warning',
         footerHint: 'Scanned pass',
         actionType: 'QR',
-        remindOption: envConfig.passReminderOptions[0] ?? '3 days',
+        remindOption: envConfig.passReminderOptions.join(',') || '3 days,1 day,Morning-of',
         autoExtracted: parsed.autoExtracted,
       });
     } catch (err) {

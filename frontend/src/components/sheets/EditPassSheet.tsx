@@ -20,6 +20,23 @@ export function EditPassSheet({ pass, onClose, onSave, onDelete }: EditPassSheet
   const [remindOption, setRemindOption] = useState(pass.remindOption);
   const [saving, setSaving] = useState(false);
 
+  const selectedOptions = remindOption
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const toggleRemindOption = (option: string) => {
+    const exists = selectedOptions.includes(option);
+    const next = exists
+      ? selectedOptions.filter((o) => o !== option)
+      : [...selectedOptions, option];
+    // Preserve canonical chip order and require at least one active reminder
+    const ordered = envConfig.passReminderOptions.filter((opt) => next.includes(opt));
+    if (ordered.length > 0) {
+      setRemindOption(ordered.join(','));
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -150,18 +167,17 @@ export function EditPassSheet({ pass, onClose, onSave, onDelete }: EditPassSheet
 
           <div className="flex flex-col gap-gutter-sm">
             <span className="font-label text-label-md text-light-on-surface-variant">
-              Remind Me
+              Remind Me (Select one or more)
             </span>
-            <div className="flex flex-wrap items-center gap-gutter-sm" role="radiogroup" aria-label="Remind Me">
+            <div className="flex flex-wrap items-center gap-gutter-sm" role="group" aria-label="Remind Me">
               {envConfig.passReminderOptions.map((option) => {
-                const isActive = remindOption === option;
+                const isActive = selectedOptions.includes(option);
                 return (
                   <button
                     key={option}
                     type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    onClick={() => setRemindOption(option)}
+                    aria-pressed={isActive}
+                    onClick={() => toggleRemindOption(option)}
                     className={`px-gutter-lg py-gutter-xs rounded-full font-label text-label-md transition-colors duration-state-change ease-state-change ${
                       isActive
                         ? 'bg-light-primary text-light-on-primary'

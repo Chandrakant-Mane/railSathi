@@ -100,6 +100,22 @@ Resources:
     Properties:
       DisplayName: RailSathi Pass Expiry Reminders
 
+  PassReminderDispatcherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: pass_vault_service.reminder_dispatcher.handler
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          SNS_TOPIC_ARN: !Ref PassReminderTopic
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref PassReminderTopic
+
   EventBridgeSchedulerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -111,13 +127,16 @@ Resources:
               Service: scheduler.amazonaws.com
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: PublishToPassReminderTopic
+        - PolicyName: InvokeReminderDispatcherAndSns
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
                 Action: sns:Publish
                 Resource: !Ref PassReminderTopic
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt PassReminderDispatcherFunction.Arn
 
   RailSathiApiFunction:
     Type: AWS::Serverless::Function
@@ -143,6 +162,7 @@ Resources:
           DYNAMODB_TRIPS_TABLE: !Ref TripsTable
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
+          DISPATCHER_LAMBDA_ARN: !GetAtt PassReminderDispatcherFunction.Arn
           REMINDER_HOUR_IST: !Ref ReminderHourIst
       Policies:
         - S3CrudPolicy:
@@ -162,9 +182,17 @@ Resources:
               Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
             - Effect: Allow
               Action:
+                - cognito-idp:AdminCreateUser
+                - cognito-idp:AdminSetUserPassword
                 - cognito-idp:AdminConfirmSignUp
                 - cognito-idp:AdminUpdateUserAttributes
               Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${CognitoUserPoolId}"
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+                - sns:ListSubscriptionsByTopic
+                - sns:SetSubscriptionAttributes
+              Resource: !Ref PassReminderTopic
             - Effect: Allow
               Action:
                 - scheduler:CreateSchedule

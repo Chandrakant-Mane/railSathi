@@ -188,7 +188,12 @@ class PassServiceImpl(IPassService):
             ttlEpoch=int(ttl_dt.timestamp()),
         )
 
-    def create_pass(self, user_id: str, req: CreatePassReq) -> PassDTO:
+    def create_pass(
+        self,
+        user_id: str,
+        req: CreatePassReq,
+        user_email: str | None = None,
+    ) -> PassDTO:
         valid_until_date, from_station, to_station = self._validate_request(req)
         valid_until_str = valid_until_date.isoformat()
 
@@ -216,17 +221,23 @@ class PassServiceImpl(IPassService):
         entity = self._build_entity(
             user_id, pass_id, req, from_station, to_station, valid_until_date
         )
-        entity.scheduleArns = self._scheduler.sync_reminders(entity)
+        entity.scheduleArns = self._scheduler.sync_reminders(entity, user_email=user_email)
         saved = self._repo.save(entity)
         return _entity_to_dto(saved, datetime.now(IST).date())
 
-    def upsert_pass(self, user_id: str, pass_id: str, req: CreatePassReq) -> PassDTO:
+    def upsert_pass(
+        self,
+        user_id: str,
+        pass_id: str,
+        req: CreatePassReq,
+        user_email: str | None = None,
+    ) -> PassDTO:
         valid_until_date, from_station, to_station = self._validate_request(req)
         existing = self._repo.find_by_id(user_id, pass_id)
         entity = self._build_entity(
             user_id, pass_id, req, from_station, to_station, valid_until_date, existing=existing
         )
-        entity.scheduleArns = self._scheduler.sync_reminders(entity)
+        entity.scheduleArns = self._scheduler.sync_reminders(entity, user_email=user_email)
         saved = self._repo.save(entity)
         return _entity_to_dto(saved, datetime.now(IST).date())
 

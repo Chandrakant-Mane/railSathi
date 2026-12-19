@@ -60,7 +60,7 @@ def test_create_list_edit_delete_pass_and_schedules(local_cfg: AWSConfig) -> Non
             "toStation": "KURLA JN.",
             "passType": "Monthly UTS Season",
             "validUntil": future_date,
-            "remindOption": "3 days",
+            "remindOption": "3 days,1 day,Morning-of",
         },
     )
     assert create_res.status_code == 201
@@ -87,7 +87,7 @@ def test_create_list_edit_delete_pass_and_schedules(local_cfg: AWSConfig) -> Non
             "toStation": "KURLA JN.",
             "passType": "Monthly UTS Season",
             "validUntil": new_date,
-            "remindOption": "1 day",
+            "remindOption": "1 day,Morning-of",
         },
     )
     assert edit_res.status_code == 200

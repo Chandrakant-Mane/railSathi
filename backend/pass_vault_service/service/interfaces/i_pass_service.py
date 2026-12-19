@@ -17,11 +17,22 @@ class IPassService(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def create_pass(self, user_id: str, req: CreatePassReq) -> PassDTO:
+    def create_pass(
+        self,
+        user_id: str,
+        req: CreatePassReq,
+        user_email: str | None = None,
+    ) -> PassDTO:
         raise NotImplementedError
 
     @abstractmethod
-    def upsert_pass(self, user_id: str, pass_id: str, req: CreatePassReq) -> PassDTO:
+    def upsert_pass(
+        self,
+        user_id: str,
+        pass_id: str,
+        req: CreatePassReq,
+        user_email: str | None = None,
+    ) -> PassDTO:
         raise NotImplementedError
 
     @abstractmethod

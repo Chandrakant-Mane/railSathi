@@ -19,7 +19,10 @@ from pass_vault_service.repository.impl.local_pass_repository import (
     LocalPassRepository,
 )
 from pass_vault_service.repository.interfaces.i_pass_repository import IPassRepository
-from pass_vault_service.service.helper.scheduler_helper import SchedulerHelper
+from pass_vault_service.service.helper.scheduler_helper import (
+    SchedulerHelper,
+    remind_days_from_option,
+)
 from pass_vault_service.service.impl.pass_service_impl import PassServiceImpl
 from pass_vault_service.service.interfaces.i_pass_service import IPassService
 
@@ -89,8 +92,8 @@ def create_my_pass(
     config: AWSConfig = Depends(get_config),
     pass_service: IPassService = Depends(get_pass_service),
 ) -> PassDTO:
-    user_id, _ = extract_user_context(request, config)
-    return pass_service.create_pass(user_id, body)
+    user_id, claims = extract_user_context(request, config)
+    return pass_service.create_pass(user_id, body, user_email=claims.get("email"))
 
 
 @router.put("/passes/{pass_id}", response_model=PassRes, response_model_exclude_none=True)
@@ -101,8 +104,8 @@ def upsert_my_pass(
     config: AWSConfig = Depends(get_config),
     pass_service: IPassService = Depends(get_pass_service),
 ) -> PassDTO:
-    user_id, _ = extract_user_context(request, config)
-    return pass_service.upsert_pass(user_id, pass_id, body)
+    user_id, claims = extract_user_context(request, config)
+    return pass_service.upsert_pass(user_id, pass_id, body, user_email=claims.get("email"))
 
 
 @router.delete("/passes/{pass_id}", response_model=DeletePassRes)
@@ -122,14 +125,8 @@ class MarkAlertsReadReq(BaseModel):
 
 
 def _reminder_window_days(remind_option: str) -> int:
-    normalized = (remind_option or "").strip().lower()
-    if normalized.startswith("3"):
-        return 3
-    if normalized.startswith("1"):
-        return 1
-    if "morning" in normalized or normalized == "0":
-        return 0
-    return 3
+    offsets = remind_days_from_option(remind_option)
+    return max(offsets) if offsets else 3
 
 
 @notifications_router.get("")

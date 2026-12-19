@@ -15,29 +15,65 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 def remind_days_from_option(remind_option: str) -> List[int]:
-    """Map UI remindOption ('3 days', '1 day', 'Morning-of') to day offsets."""
-    normalized = (remind_option or "").strip().lower()
-    if normalized.startswith("3"):
+    """Map UI remindOption (single or comma-separated) to unique sorted day offsets."""
+    tokens = [t.strip().lower() for t in (remind_option or "").split(",") if t.strip()]
+    if not tokens:
         return [3, 1, 0]
-    if normalized.startswith("1"):
-        return [1, 0]
-    if "morning" in normalized or normalized == "0":
-        return [0]
-    return [3, 1, 0]
+
+    offsets: List[int] = []
+    for tok in tokens:
+        if tok.startswith("3") and 3 not in offsets:
+            offsets.append(3)
+        elif tok.startswith("1") and 1 not in offsets:
+            offsets.append(1)
+        elif ("morning" in tok or tok == "0") and 0 not in offsets:
+            offsets.append(0)
+    return sorted(offsets, reverse=True) if offsets else [3, 1, 0]
 
 
 class SchedulerHelper:
-    """Manages EventBridge Scheduler rules targeting SNS (or local simulation in LOCAL_MODE)."""
+    """Manages EventBridge Scheduler rules targeting Dispatcher Lambda / SNS."""
 
     def __init__(self, config: AWSConfig) -> None:
         self._config = config
         self._scheduler = None
+        self._sns = None
         if (
             not config.local_mode
             and config.sns_topic_arn
             and config.eventbridge_role_arn
         ):
             self._scheduler = boto3.client("scheduler", region_name=config.aws_region)
+            self._sns = boto3.client("sns", region_name=config.aws_region)
+
+    def ensure_email_subscription(self, user_id: str, user_email: str | None) -> None:
+        """Auto-subscribe the logged-in user's email with a userId FilterPolicy on SNS."""
+        email = (user_email or "").strip().lower()
+        if not email or self._sns is None or not self._config.sns_topic_arn:
+            return
+        try:
+            paginator = self._sns.get_paginator("list_subscriptions_by_topic")
+            for page in paginator.paginate(TopicArn=self._config.sns_topic_arn):
+                for sub in page.get("Subscriptions", []):
+                    if (sub.get("Protocol") == "email" and (sub.get("Endpoint") or "").lower() == email):
+                        sub_arn = sub.get("SubscriptionArn", "")
+                        if sub_arn.startswith("arn:aws:sns:"):
+                            self._sns.set_subscription_attributes(
+                                SubscriptionArn=sub_arn,
+                                AttributeName="FilterPolicy",
+                                AttributeValue=json.dumps({"userId": [user_id]}),
+                            )
+                        return
+
+            self._sns.subscribe(
+                TopicArn=self._config.sns_topic_arn,
+                Protocol="email",
+                Endpoint=email,
+                Attributes={"FilterPolicy": json.dumps({"userId": [user_id]})},
+            )
+            logger.info("Subscribed %s to SNS topic with userId filter=%s", email, user_id)
+        except (ClientError, BotoCoreError) as exc:
+            logger.warning("Could not auto-subscribe %s to SNS: %s", email, exc)
 
     def _parse_reminder_time(self) -> time:
         parts = self._config.reminder_hour_ist.split(":")
@@ -68,9 +104,11 @@ class SchedulerHelper:
         self,
         entity: PassEntity,
         now_ist: datetime | None = None,
+        user_email: str | None = None,
     ) -> List[str]:
         """Delete old schedules and create IST EventBridge reminders for active passes."""
         self.delete_schedules(entity.scheduleArns)
+        self.ensure_email_subscription(entity.userId, user_email)
 
         current_ist = now_ist or datetime.now(IST)
         expiry_date = date.fromisoformat(entity.validUntil)
@@ -109,6 +147,23 @@ class SchedulerHelper:
                 continue
 
             try:
+                target_arn = self._config.dispatcher_lambda_arn or self._config.sns_topic_arn
+                target_input = (
+                    json.dumps(
+                        {
+                            "userId": entity.userId,
+                            "userEmail": user_email or "",
+                            "passId": entity.passId,
+                            "route": f"{entity.fromStation} <-> {entity.toStation}",
+                            "daysLeft": offset,
+                            "validUntil": entity.validUntil,
+                            "subject": "RailSathi Pass Expiry Reminder",
+                            "message": email_message,
+                        }
+                    )
+                    if self._config.dispatcher_lambda_arn
+                    else email_message
+                )
                 resp = self._scheduler.create_schedule(
                     Name=sched_name,
                     ScheduleExpression=f"at({fire_dt.strftime('%Y-%m-%dT%H:%M:%S')})",
@@ -116,9 +171,9 @@ class SchedulerHelper:
                     FlexibleTimeWindow={"Mode": "OFF"},
                     ActionAfterCompletion="DELETE",
                     Target={
-                        "Arn": self._config.sns_topic_arn,
+                        "Arn": target_arn,
                         "RoleArn": self._config.eventbridge_role_arn,
-                        "Input": email_message,
+                        "Input": target_input,
                     },
                 )
                 created_schedules.append(resp.get("ScheduleArn", sched_name))

@@ -16,6 +16,7 @@ class AWSConfig:
     dynamodb_passes_table: str = os.getenv("DYNAMODB_PASSES_TABLE", "")
     sns_topic_arn: str = os.getenv("SNS_TOPIC_ARN", "")
     eventbridge_role_arn: str = os.getenv("EVENTBRIDGE_ROLE_ARN", "")
+    dispatcher_lambda_arn: str = os.getenv("DISPATCHER_LAMBDA_ARN", "")
     reminder_hour_ist: str = os.getenv("REMINDER_HOUR_IST", "08:00")
     local_mode: bool = (
         os.getenv("LOCAL_MODE", "").lower() in ("1", "true", "yes")
@@ -41,6 +42,7 @@ def get_config() -> AWSConfig:
         dynamodb_passes_table=os.getenv("DYNAMODB_PASSES_TABLE", ""),
         sns_topic_arn=os.getenv("SNS_TOPIC_ARN", ""),
         eventbridge_role_arn=os.getenv("EVENTBRIDGE_ROLE_ARN", ""),
+        dispatcher_lambda_arn=os.getenv("DISPATCHER_LAMBDA_ARN", ""),
         reminder_hour_ist=os.getenv("REMINDER_HOUR_IST", "08:00"),
         local_mode=(
             os.getenv("LOCAL_MODE", "").lower() in ("1", "true", "yes")
