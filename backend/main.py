@@ -46,6 +46,15 @@ def create_integrated_app() -> FastAPI:
     register_ocr_exceptions(app)
     register_pass_exceptions(app)
     register_trip_exceptions(app)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request, exc: Exception):  # type: ignore[no-untyped-def]
+        from fastapi.responses import JSONResponse
+        logging.getLogger("railsathi").exception("Unhandled server error: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content={"errorCode": "INTERNAL_ERROR", "message": "An unexpected server error occurred."},
+        )
     app.include_router(auth_router)
     app.include_router(ocr_router)
     app.include_router(pass_router)
