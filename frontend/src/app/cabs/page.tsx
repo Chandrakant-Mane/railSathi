@@ -95,13 +95,6 @@ function CabsContent() {
             </a>
           ))}
         </section>
-
-        <footer className="pb-gutter-sm">
-          <p className="font-body text-body-sm text-light-on-surface-variant text-center text-pretty px-gutter-md">
-            Your pickup ({cabData?.pickupStationName ?? 'Station'}) &amp; drop-off (
-            {cabData?.dropoffAddress ?? 'Destination'}) are pre-filled automatically
-          </p>
-        </footer>
         </main>
       </AuthGuard>
 
