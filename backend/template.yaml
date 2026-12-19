@@ -103,8 +103,32 @@ Resources:
   PassReminderDispatcherFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: .
-      Handler: pass_vault_service.reminder_dispatcher.handler
+      InlineCode: |
+        import os
+        import boto3
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        def handler(event, _context):
+            topic_arn = os.getenv("SNS_TOPIC_ARN", "").strip()
+            region = os.getenv("AWS_REGION", "ap-south-1")
+            if not topic_arn:
+                return {"published": False, "reason": "missing_topic_arn"}
+            user_id = str(event.get("userId") or "").strip()
+            subject = str(event.get("subject") or "RailSathi Pass Expiry Reminder")[:100]
+            message = str(event.get("message") or "").strip() or (
+                f"Railway Pass Expiry Reminder\n\nRoute: {event.get('route', 'Railway Pass')}\n"
+                f"Valid Until: {event.get('validUntil', '')}"
+            )
+            sns = boto3.client("sns", region_name=region)
+            kwargs = {"TopicArn": topic_arn, "Subject": subject, "Message": message}
+            if user_id:
+                kwargs["MessageAttributes"] = {"userId": {"DataType": "String", "StringValue": user_id}}
+            try:
+                resp = sns.publish(**kwargs)
+                return {"published": True, "messageId": resp.get("MessageId")}
+            except (ClientError, BotoCoreError) as exc:
+                return {"published": False, "error": str(exc)}
+      Handler: index.handler
       Timeout: 10
       MemorySize: 128
       Environment:
