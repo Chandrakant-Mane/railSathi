@@ -300,24 +300,24 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       },
       ...(hasLeg2
         ? {
-            leg2: {
-              legNumber: 2,
-              trainNo: ticket.leg2TrainNo ?? '',
-              trainName: ticket.leg2TrainName ?? '',
-              pnr: ticket.pnr,
-              platform: ticket.leg2Platform ?? '',
-              fromStation: ticket.leg2FromStation || ticket.toStation,
-              fromCode: (ticket.leg2FromStation || ticket.toStation).slice(0, 4).toUpperCase(),
-              toStation: ticket.leg2ToStation ?? '',
-              toCode: (ticket.leg2ToStation ?? '').slice(0, 4).toUpperCase(),
-              scheduledDeparture: ticket.leg2DepartureTime ?? '',
-              scheduledArrival: ticket.leg2ArrivalTime ?? '',
-              estimatedTime: ticket.leg2DepartureTime ?? '',
-              delayMinutes: 0,
-              statusLabel: 'On time',
-              onboarded: false,
-            },
-          }
+          leg2: {
+            legNumber: 2,
+            trainNo: ticket.leg2TrainNo ?? '',
+            trainName: ticket.leg2TrainName ?? '',
+            pnr: ticket.pnr,
+            platform: ticket.leg2Platform ?? '',
+            fromStation: ticket.leg2FromStation || ticket.toStation,
+            fromCode: (ticket.leg2FromStation || ticket.toStation).slice(0, 4).toUpperCase(),
+            toStation: ticket.leg2ToStation ?? '',
+            toCode: (ticket.leg2ToStation ?? '').slice(0, 4).toUpperCase(),
+            scheduledDeparture: ticket.leg2DepartureTime ?? '',
+            scheduledArrival: ticket.leg2ArrivalTime ?? '',
+            estimatedTime: ticket.leg2DepartureTime ?? '',
+            delayMinutes: 0,
+            statusLabel: 'On time',
+            onboarded: false,
+          },
+        }
         : {}),
     };
 
@@ -457,8 +457,8 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     const activeTrip = trips.find((t) => t.tripId === tripId) ?? trips[0];
     const finalLeg = activeTrip
       ? activeTrip.additionalLegs?.[activeTrip.additionalLegs.length - 1] ??
-        activeTrip.leg2 ??
-        activeTrip.leg1
+      activeTrip.leg2 ??
+      activeTrip.leg1
       : null;
 
     const pickupStationName =
@@ -515,9 +515,9 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       gate2Passed: true,
       providers: seed
         ? seed.cabPrefill.providers.map((p) => ({
-            ...p,
-            deepLink: buildCabDeepLink(templateMap[p.id], linkParams),
-          }))
+          ...p,
+          deepLink: buildCabDeepLink(templateMap[p.id], linkParams),
+        }))
         : defaultProviders,
     };
   }

@@ -85,7 +85,9 @@ function CabsContent() {
                     {provider.name}
                   </span>
                   <span className="font-body text-body-sm text-light-on-surface-variant">
-                    {provider.subtitle}
+                    {cabData
+                      ? `Pickup: ${cabData.pickupStationName} → ${cabData.dropoffAddress}`
+                      : provider.subtitle}
                   </span>
                 </div>
               </div>
