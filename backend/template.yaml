@@ -286,6 +286,18 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/trips/{tripId}/legs/{legNumber}
             Method: DELETE
+        CreateCabPrefill:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/cabs/prefills
+            Method: POST
+        UpdateCabPrefill:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/cabs/prefills/{tripId}
+            Method: PUT
 
 Outputs:
   ApiEndpoint:

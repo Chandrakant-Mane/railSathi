@@ -453,15 +453,26 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     }
 
     const seed = await this.fetchDemoSeed();
-    if (!seed) return null;
-    const base = seed.cabPrefill;
-    const resolvedDropoff = dropoffAddress?.trim() || base.dropoffAddress;
-    const resolvedGate = exitGate?.trim() || base.exitGate;
-    const pickupLabel = `${base.pickupStationName} (${resolvedGate})`;
+    const trips = await offlineStoreRepo.getTrips();
+    const activeTrip = trips.find((t) => t.tripId === tripId) ?? trips[0];
+    const finalLeg = activeTrip
+      ? activeTrip.additionalLegs?.[activeTrip.additionalLegs.length - 1] ??
+        activeTrip.leg2 ??
+        activeTrip.leg1
+      : null;
+
+    const pickupStationName =
+      finalLeg?.toStation ?? seed?.cabPrefill.pickupStationName ?? 'Arrival Railway Station';
+    const pickupLat = seed?.cabPrefill.pickupLat ?? 18.5289;
+    const pickupLon = seed?.cabPrefill.pickupLon ?? 73.8744;
+    const resolvedDropoff =
+      dropoffAddress?.trim() || seed?.cabPrefill.dropoffAddress || 'City Center';
+    const resolvedGate = exitGate?.trim() || seed?.cabPrefill.exitGate || 'Main Exit';
+    const pickupLabel = `${pickupStationName} (${resolvedGate})`;
 
     const linkParams = {
-      pickupLat: base.pickupLat,
-      pickupLon: base.pickupLon,
+      pickupLat,
+      pickupLon,
       pickupName: pickupLabel,
       dropoffName: resolvedDropoff,
     };
@@ -472,14 +483,42 @@ export class JourneyClientServiceImpl implements JourneyClientService {
       rapido: envConfig.cabRapidoDeeplinkTpl,
     };
 
+    const defaultProviders: CabPrefill['providers'] = [
+      {
+        id: 'uber',
+        name: 'Uber',
+        subtitle: `Pickup: ${pickupStationName} → ${resolvedDropoff}`,
+        deepLink: buildCabDeepLink(templateMap.uber, linkParams),
+      },
+      {
+        id: 'ola',
+        name: 'Ola Cabs',
+        subtitle: `Pickup: ${pickupStationName} → ${resolvedDropoff}`,
+        deepLink: buildCabDeepLink(templateMap.ola, linkParams),
+      },
+      {
+        id: 'rapido',
+        name: 'Rapido',
+        subtitle: `Quick Auto & Bike from ${pickupStationName}`,
+        deepLink: buildCabDeepLink(templateMap.rapido, linkParams),
+      },
+    ];
+
     return {
-      ...base,
+      tripId: activeTrip?.tripId ?? tripId,
+      pickupStationName,
+      pickupLat,
+      pickupLon,
       dropoffAddress: resolvedDropoff,
       exitGate: resolvedGate,
-      providers: base.providers.map((p) => ({
-        ...p,
-        deepLink: buildCabDeepLink(templateMap[p.id], linkParams),
-      })),
+      gate1Passed: true,
+      gate2Passed: true,
+      providers: seed
+        ? seed.cabPrefill.providers.map((p) => ({
+            ...p,
+            deepLink: buildCabDeepLink(templateMap[p.id], linkParams),
+          }))
+        : defaultProviders,
     };
   }
 

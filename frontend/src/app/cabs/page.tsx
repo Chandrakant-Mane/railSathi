@@ -1,9 +1,10 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AuthGuard } from '@/components/auth/AuthGuard';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import type { CabPrefill } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
@@ -56,25 +57,18 @@ function CabsContent() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-background border-b border-light-outline-variant px-page-margin py-gutter-lg flex items-center gap-gutter-md">
-        <Link
-          href={APP_ROUTES.TRACK}
-          aria-label="Go back"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
-        >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-            arrow_back
+      <AppHeader
+        title="Book Now"
+        backHref={APP_ROUTES.TRACK}
+        rightSlot={
+          <span className="font-label text-label-sm text-light-on-surface-variant shrink-0">
+            Uber · Ola · Rapido
           </span>
-        </Link>
-        <div className="flex flex-col gap-gutter-xs min-w-0">
-          <h1 className="font-headline text-headline-lg text-light-on-surface">Book Now</h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Tap an app to compare &amp; confirm
-          </p>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="flex-1 px-page-margin py-gutter-xl pb-28 flex flex-col justify-between gap-gutter-xl">
+      <AuthGuard>
+        <main className="flex-1 px-page-margin py-gutter-xl pb-28 flex flex-col justify-between gap-gutter-xl">
         <section aria-label="Ride-hailing apps" className="flex flex-col gap-gutter-lg">
           {(cabData?.providers ?? []).map((provider) => (
             <a
@@ -108,7 +102,8 @@ function CabsContent() {
             {cabData?.dropoffAddress ?? 'Destination'}) are pre-filled automatically
           </p>
         </footer>
-      </main>
+        </main>
+      </AuthGuard>
 
       <BottomTabBar activeTab="track" />
     </>

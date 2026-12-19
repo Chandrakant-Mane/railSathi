@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from mangum import Mangum
 
 from auth_service.controller import router as auth_router
+from cab_service.controller import router as cab_router
 from journey_gps_service.controller.trip_controller import router as trip_router
 from journey_gps_service.exception.global_exception_handler import (
     register_exception_handlers as register_trip_exceptions,
@@ -60,12 +61,19 @@ def create_integrated_app() -> FastAPI:
     app.include_router(pass_router)
     app.include_router(notifications_router)
     app.include_router(trip_router)
+    app.include_router(cab_router)
 
     @app.get("/health", tags=["Health"])
     def health_check() -> dict:
         return {
             "status": "ok",
-            "services": ["auth_service", "ocr_service", "pass_vault_service", "journey_gps_service"],
+            "services": [
+                "auth_service",
+                "ocr_service",
+                "pass_vault_service",
+                "journey_gps_service",
+                "cab_service",
+            ],
             "localMode": config.local_mode,
         }
 
