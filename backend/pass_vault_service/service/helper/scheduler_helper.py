@@ -89,14 +89,20 @@ class SchedulerHelper:
                 continue
 
             sched_name = f"railsathi-pass-{entity.passId}-d{offset}"[:64]
-            payload = {
-                "eventType": "PASS_EXPIRY",
-                "userId": entity.userId,
-                "passId": entity.passId,
-                "route": f"{entity.fromStation} <-> {entity.toStation}",
-                "daysLeft": offset,
-                "validUntil": entity.validUntil,
-            }
+            if offset == 0:
+                when_label = "TODAY"
+            elif offset == 1:
+                when_label = "TOMORROW"
+            else:
+                when_label = f"in {offset} days"
+
+            email_message = (
+                "RailSathi Pass Expiry Reminder\n\n"
+                f"Your railway pass ({entity.fromStation} <-> {entity.toStation}) "
+                f"expires {when_label} (Valid Until: {entity.validUntil}).\n"
+                f"Pass ID: {entity.passId}\n\n"
+                "Please renew your pass in RailSathi Pass Vault before expiry to avoid travel disruption."
+            )
 
             if self._scheduler is None:
                 created_schedules.append(f"local-sched:{sched_name}@{fire_dt.isoformat()}")
@@ -112,7 +118,7 @@ class SchedulerHelper:
                     Target={
                         "Arn": self._config.sns_topic_arn,
                         "RoleArn": self._config.eventbridge_role_arn,
-                        "Input": json.dumps(payload),
+                        "Input": email_message,
                     },
                 )
                 created_schedules.append(resp.get("ScheduleArn", sched_name))

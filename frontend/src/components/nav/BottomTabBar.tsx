@@ -33,7 +33,7 @@ export function BottomTabBar({ activeTab }: BottomTabBarProps) {
       data-component-type="tabs"
       data-component-variant="with-icon"
       aria-label="Primary Navigation"
-      className="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto grid grid-cols-5 items-end bg-light-surface-container-lowest border-t border-light-outline-variant px-gutter-sm pt-gutter-sm pb-gutter-md"
+      className="fixed bottom-0 inset-x-0 z-30 max-w-md md:max-w-5xl mx-auto grid grid-cols-5 items-end bg-light-surface-container-lowest/85 backdrop-blur-md border-t md:border-x border-light-outline-variant px-gutter-sm pt-gutter-sm pb-gutter-md shadow-sm"
     >
       <Link
         href={APP_ROUTES.HOME}

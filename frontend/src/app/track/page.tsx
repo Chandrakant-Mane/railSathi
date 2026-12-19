@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AuthGuard } from '@/components/auth/AuthGuard';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
@@ -22,23 +24,39 @@ export default function TrackJourneysPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-surface/95 border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
-        <h1 className="font-headline text-headline-md text-light-on-surface">
-          My Tracked Journeys
-        </h1>
-        <span
-          role="status"
-          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm shrink-0"
-        >
-          <span className="w-2 h-2 rounded-full bg-light-emerald" aria-hidden="true" />
-          <span className="tabular-nums">
-            {trips[0]?.updatedAgoLabel ?? (loading ? 'Syncing…' : 'Up to date')}
+      <AppHeader
+        title="Journeys"
+        rightSlot={
+          <span
+            role="status"
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-sm shrink-0"
+          >
+            <span className="tabular-nums">
+              {loading ? 'Syncing…' : `${trips.length} ${trips.length === 1 ? 'trip' : 'trips'}`}
+            </span>
           </span>
-        </span>
-      </header>
+        }
+      />
 
+      <AuthGuard>
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
-        <section className="flex flex-col gap-gutter-md" aria-label="Saved connecting journeys">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md" aria-label="Saved journeys">
+          {!loading && trips.length === 0 && (
+            <div className="md:col-span-2 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+              <p className="font-title text-title-sm text-light-on-surface">
+                No journeys added
+              </p>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Upload an IRCTC or UTS ticket to track your trains here.
+              </p>
+              <Link
+                href={APP_ROUTES.SCAN}
+                className="mt-gutter-xs inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-95"
+              >
+                Add Ticket
+              </Link>
+            </div>
+          )}
           {trips
             .flatMap((trip) =>
               [
@@ -88,28 +106,28 @@ export default function TrackJourneysPage() {
                     <div className="grid grid-cols-2 gap-gutter-sm bg-light-surface-container-low rounded-md p-gutter-md">
                       <div className="flex flex-col gap-gutter-xs">
                         <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Live Delay
+                          Departure
                         </span>
-                        <span className={`font-mono text-mono-sm tabular-nums ${delayTextClass}`}>
-                          {leg.statusLabel}
+                        <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                          {leg.scheduledDeparture}
                         </span>
                       </div>
                       <div className="flex flex-col gap-gutter-xs">
                         <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Timings
+                          Arrival
                         </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                          {leg.scheduledDeparture} → {leg.scheduledArrival}
+                        <span className={`font-mono text-mono-sm tabular-nums ${delayTextClass}`}>
+                          {leg.scheduledArrival}
                         </span>
                       </div>
                     </div>
                   </Link>
 
-                  <div className="flex items-center justify-between pt-gutter-xs border-t border-light-outline-variant gap-gutter-sm">
-                    <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                  <div className="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant gap-gutter-sm">
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                       PNR {leg.pnr}
                     </span>
-                    <div className="flex items-center gap-gutter-md">
+                    <div className="flex items-center gap-gutter-sm">
                       <button
                         type="button"
                         disabled={deletingId === `${trip.tripId}-${leg.legNumber}`}
@@ -122,15 +140,21 @@ export default function TrackJourneysPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="font-label text-label-md text-light-error hover:underline disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-error hover:bg-light-error-container/40 disabled:opacity-50 transition-colors"
                       >
-                        {deletingId === `${trip.tripId}-${leg.legNumber}` ? 'Deleting…' : 'Delete'}
+                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                          delete
+                        </span>
+                        <span>{deletingId === `${trip.tripId}-${leg.legNumber}` ? 'Removing…' : 'Remove'}</span>
                       </button>
                       <Link
                         href={APP_ROUTES.TRACK_DETAIL(trip.tripId)}
-                        className="font-label text-label-md text-light-primary hover:underline"
+                        className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:opacity-90 transition-opacity"
                       >
-                        Track Closely →
+                        <span>Track</span>
+                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                          arrow_forward
+                        </span>
                       </Link>
                     </div>
                   </div>
@@ -148,46 +172,45 @@ export default function TrackJourneysPage() {
             </span>
             <div className="flex flex-col gap-gutter-xs">
               <h2 className="font-title text-title-md text-light-on-surface">
-                Need a Cab After Your Journey?
+                Station Pickup Cab
               </h2>
               <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
-                Pickup syncs automatically with your final train arrival time.
+                Pre-fill Uber, Ola, or Rapido for your arrival station.
               </p>
             </div>
           </header>
 
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-light-on-surface-variant">
-              Destination
-            </span>
-            <div className="relative flex items-center">
-              <span
-                className="material-symbols-outlined text-light-outline text-title-md absolute left-gutter-md pointer-events-none"
-                aria-hidden="true"
-              >
-                location_on
-              </span>
-              <input
-                type="text"
-                value={dropoffAddress}
-                onChange={(e) => setDropoffAddress(e.target.value)}
-                placeholder="Enter final drop-off address"
-                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-              />
-            </div>
-          </label>
+          <div className="flex flex-col md:flex-row gap-gutter-sm">
+            <label className="flex-1 flex flex-col gap-gutter-xs">
+              <span className="sr-only">Drop-off address</span>
+              <div className="relative flex items-center">
+                <span
+                  className="material-symbols-outlined text-light-outline text-title-md absolute left-gutter-md pointer-events-none"
+                  aria-hidden="true"
+                >
+                  location_on
+                </span>
+                <input
+                  type="text"
+                  value={dropoffAddress}
+                  onChange={(e) => setDropoffAddress(e.target.value)}
+                  placeholder="Enter drop-off address"
+                  className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+                />
+              </div>
+            </label>
 
-          <footer>
             <button
               type="button"
               onClick={handleBookCab}
-              className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change"
+              className="md:w-auto w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change shrink-0"
             >
-              Book Final-Drop Cab
+              Book Cab
             </button>
-          </footer>
+          </div>
         </section>
       </main>
+      </AuthGuard>
 
       <BottomTabBar activeTab="track" />
     </>

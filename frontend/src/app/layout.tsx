@@ -37,7 +37,7 @@ export default function RootLayout({
       </head>
       <body className="bg-light-surface text-light-on-surface font-body antialiased">
         <RailBootstrap>
-          <div className="min-h-screen w-full max-w-md mx-auto bg-light-surface flex flex-col relative">
+          <div className="min-h-screen w-full max-w-md md:max-w-5xl mx-auto bg-light-surface flex flex-col relative md:border-x md:border-light-outline-variant/60">
             {children}
           </div>
         </RailBootstrap>

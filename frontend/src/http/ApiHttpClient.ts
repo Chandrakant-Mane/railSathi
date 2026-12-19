@@ -40,6 +40,12 @@ export class ApiHttpClient {
       const token = await this.authTokenProvider();
       if (token) {
         headers.Authorization = `Bearer ${token}`;
+        if (token.startsWith('local.')) {
+          const parts = token.split('.');
+          if (parts[1]) {
+            headers['X-User-Id'] = parts[1];
+          }
+        }
       }
     }
 

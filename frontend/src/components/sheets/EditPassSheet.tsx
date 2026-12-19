@@ -65,7 +65,7 @@ export function EditPassSheet({ pass, onClose, onSave, onDelete }: EditPassSheet
 
         <header className="px-page-margin pb-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
           <h2 id="sheet-title" className="font-headline text-headline-md text-light-on-surface">
-            Edit Pass Details
+            Pass Details
           </h2>
           <div className="flex items-center gap-gutter-sm shrink-0">
             {pass.autoExtracted && (
@@ -73,7 +73,7 @@ export function EditPassSheet({ pass, onClose, onSave, onDelete }: EditPassSheet
                 role="status"
                 className="inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-light-emerald-container text-light-on-emerald-container font-label text-label-sm whitespace-nowrap"
               >
-                Auto-extracted
+                Scanned
               </span>
             )}
             <button
@@ -139,21 +139,13 @@ export function EditPassSheet({ pass, onClose, onSave, onDelete }: EditPassSheet
             <span className="font-label text-label-md text-light-on-surface-variant">
               Valid Until
             </span>
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                value={validUntil}
-                onChange={(e) => setValidUntil(e.target.value)}
-                required
-                className="w-full rounded-md border border-light-outline-variant bg-light-background pl-gutter-md pr-10 py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-              />
-              <span
-                className="material-symbols-outlined text-light-outline text-title-md absolute right-gutter-md pointer-events-none"
-                aria-hidden="true"
-              >
-                calendar_today
-              </span>
-            </div>
+            <input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              required
+              className="w-full rounded-md border border-light-outline-variant bg-light-background px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
+            />
           </label>
 
           <div className="flex flex-col gap-gutter-sm">
