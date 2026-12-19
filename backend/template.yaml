@@ -118,6 +118,20 @@ Resources:
         - AttributeName: commuteId
           KeyType: RANGE
 
+  RailCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: cacheKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cacheKey
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttlEpoch
+        Enabled: true
+
   PassReminderDispatcherFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -203,6 +217,8 @@ Resources:
           DYNAMODB_PASSES_TABLE: !Ref PassesTable
           DYNAMODB_TRIPS_TABLE: !Ref TripsTable
           DYNAMODB_COMMUTE_TRAINS_TABLE: !Ref CommuteTrainsTable
+          DYNAMODB_RAIL_CACHE_TABLE: !Ref RailCacheTable
+          CACHE_BACKEND: dynamodb
           RAILRADAR_API_KEY_PARAM: !Ref RailRadarApiKeyParam
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
@@ -217,6 +233,8 @@ Resources:
             TableName: !Ref TripsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref CommuteTrainsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RailCacheTable
         - Statement:
             - Effect: Allow
               Action:
@@ -438,6 +456,56 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/users/me/commute-trains/{commuteId}/live
             Method: GET
+        RailTrainLive:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/trains/{trainNo}/live
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        RailTrainGeometry:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/trains/{trainNo}/geometry
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        RailTrainsBetween:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/trains/between
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        RailAvailability:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/availability
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        RailPnrLookup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/pnr
+            Method: POST
+        RailDemoOverrides:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/demo-overrides
+            Method: POST
+        EvaluateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/trips/{tripId}/evaluate
+            Method: POST
 
 Outputs:
   ApiEndpoint:
