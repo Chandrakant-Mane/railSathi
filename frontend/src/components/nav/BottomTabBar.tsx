@@ -21,7 +21,9 @@ export function BottomTabBar({ activeTab }: BottomTabBarProps) {
       ? 'track'
       : pathname.startsWith(APP_ROUTES.SCAN)
         ? 'camera'
-        : pathname.startsWith(APP_ROUTES.NEXT_TRAINS) || pathname.startsWith(APP_ROUTES.PASSES)
+        : pathname.startsWith(APP_ROUTES.NEXT_TRAINS) ||
+            pathname.startsWith(APP_ROUTES.PASSES) ||
+            pathname.startsWith(APP_ROUTES.COMMUTE)
           ? 'availability'
           : pathname.startsWith(APP_ROUTES.ALERTS)
             ? 'notification'

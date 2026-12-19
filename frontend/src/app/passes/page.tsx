@@ -218,6 +218,16 @@ export default function PassesProfilePage() {
             </p>
           )}
           <Link
+            href={APP_ROUTES.COMMUTE}
+            className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md border border-light-primary/40 bg-light-primary-container/35 text-light-primary font-label text-label-lg hover:bg-light-primary-container/60 transition-colors duration-state-change ease-state-change"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              commute
+            </span>
+            <span>Daily Commute Trains</span>
+          </Link>
+
+          <Link
             href={APP_ROUTES.SCAN}
             className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change"
           >

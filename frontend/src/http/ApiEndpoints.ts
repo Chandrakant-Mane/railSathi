@@ -49,6 +49,11 @@ export const ApiEndpoints = {
   USER_PASSES: () => buildUrl('/api/v1/users/me/passes'),
   USER_PASS_BY_ID: (passId: string) =>
     buildUrl(`/api/v1/users/me/passes/${encodeURIComponent(passId)}`),
+  COMMUTE_TRAINS: () => buildUrl('/api/v1/users/me/commute-trains'),
+  COMMUTE_TRAIN_BY_ID: (commuteId: string) =>
+    buildUrl(`/api/v1/users/me/commute-trains/${encodeURIComponent(commuteId)}`),
+  COMMUTE_TRAIN_LIVE: (commuteId: string) =>
+    buildUrl(`/api/v1/users/me/commute-trains/${encodeURIComponent(commuteId)}/live`),
 
   NOTIFICATIONS: () => buildUrl('/api/v1/notifications'),
   NOTIFICATIONS_READ: () => buildUrl('/api/v1/notifications/read'),

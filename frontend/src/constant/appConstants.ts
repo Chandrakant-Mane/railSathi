@@ -7,6 +7,7 @@ export const APP_ROUTES = {
   WAKE_UP: '/wake-up',
   CABS: '/cabs',
   PASSES: '/passes',
+  COMMUTE: '/commute',
   ALERTS: '/alerts',
   NEXT_TRAINS: '/alerts/next-trains',
   TDR: '/alerts/tdr',

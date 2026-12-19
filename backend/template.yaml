@@ -18,6 +18,9 @@ Parameters:
   GeminiApiKeyParam:
     Type: String
     Default: /railsathi/gemini-api-key
+  RailRadarApiKeyParam:
+    Type: String
+    Default: /railsathi/railradar-api-key
   ReminderHourIst:
     Type: String
     Default: "08:00"
@@ -99,6 +102,21 @@ Resources:
     Type: AWS::SNS::Topic
     Properties:
       DisplayName: RailSathi Pass Expiry Reminders
+
+  CommuteTrainsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: commuteId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: commuteId
+          KeyType: RANGE
 
   PassReminderDispatcherFunction:
     Type: AWS::Serverless::Function
@@ -184,6 +202,8 @@ Resources:
           GEMINI_API_KEY_PARAM: !Ref GeminiApiKeyParam
           DYNAMODB_PASSES_TABLE: !Ref PassesTable
           DYNAMODB_TRIPS_TABLE: !Ref TripsTable
+          DYNAMODB_COMMUTE_TRAINS_TABLE: !Ref CommuteTrainsTable
+          RAILRADAR_API_KEY_PARAM: !Ref RailRadarApiKeyParam
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
           DISPATCHER_LAMBDA_ARN: !GetAtt PassReminderDispatcherFunction.Arn
@@ -195,6 +215,8 @@ Resources:
             TableName: !Ref PassesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref TripsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CommuteTrainsTable
         - Statement:
             - Effect: Allow
               Action:
@@ -204,7 +226,9 @@ Resources:
             - Effect: Allow
               Action:
                 - ssm:GetParameter
-              Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
+              Resource:
+                - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${GeminiApiKeyParam}"
+                - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${RailRadarApiKeyParam}"
             - Effect: Allow
               Action:
                 - cognito-idp:AdminCreateUser
@@ -217,6 +241,7 @@ Resources:
                 - sns:Subscribe
                 - sns:ListSubscriptionsByTopic
                 - sns:SetSubscriptionAttributes
+                - sns:Publish
               Resource: !Ref PassReminderTopic
             - Effect: Allow
               Action:
@@ -383,6 +408,36 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/cabs/prefills/{tripId}
             Method: PUT
+        ListCommuteTrains:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/commute-trains
+            Method: GET
+        CreateCommuteTrain:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/commute-trains
+            Method: POST
+        UpdateCommuteTrain:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/commute-trains/{commuteId}
+            Method: PUT
+        DeleteCommuteTrain:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/commute-trains/{commuteId}
+            Method: DELETE
+        LiveCommuteTrain:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/users/me/commute-trains/{commuteId}/live
+            Method: GET
 
 Outputs:
   ApiEndpoint:

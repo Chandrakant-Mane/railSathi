@@ -5,6 +5,7 @@ from mangum import Mangum
 
 from auth_service.controller import router as auth_router
 from cab_service.controller import router as cab_router
+from daily_commute_service.controller import router as commute_router
 from journey_gps_service.controller.trip_controller import (
     router as trip_router,
     tracking_router,
@@ -67,6 +68,7 @@ def create_integrated_app() -> FastAPI:
     app.include_router(trip_router)
     app.include_router(tracking_router)
     app.include_router(cab_router)
+    app.include_router(commute_router)
     app.include_router(translate_router)
 
     @app.get("/health", tags=["Health"])
@@ -79,6 +81,7 @@ def create_integrated_app() -> FastAPI:
                 "pass_vault_service",
                 "journey_gps_service",
                 "cab_service",
+                "daily_commute_service",
                 "translate_service",
             ],
             "localMode": config.local_mode,
