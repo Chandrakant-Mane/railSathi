@@ -160,6 +160,17 @@ async def get_train_geometry(
     return _envelope(result, cfg)
 
 
+@router.get("/api/v1/rail/trains/{trainNo}/schedule")
+async def get_train_schedule(
+    trainNo: str,
+    to: Optional[str] = Query(default=None),
+    service: IRailService = Depends(get_rail_service),
+    cfg: RailConfig = Depends(get_rail_config),
+) -> dict[str, Any]:
+    result = await service.get_train_schedule(trainNo, to_station=to)
+    return _envelope(result, cfg)
+
+
 @router.get("/api/v1/rail/trains/between")
 async def get_trains_between(
     from_station: str = Query(..., alias="from"),

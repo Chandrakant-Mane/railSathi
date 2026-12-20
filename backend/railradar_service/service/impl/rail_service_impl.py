@@ -20,8 +20,10 @@ from railradar_service.entity.rail_cache_entity import (
     PnrStatusResponse,
     RailCacheEntity,
     RouteGeometryResponse,
+    ScheduleStopResponse,
     StationNode,
     TrainLegResponse,
+    TrainScheduleResponse,
 )
 from railradar_service.exception.global_exception_handler import (
     RailServiceError,
@@ -80,6 +82,15 @@ class RailServiceImpl(IRailService):
     def _format_duration(self, minutes: int) -> str:
         hours, mins = divmod(max(0, minutes), 60)
         return f"{hours:02d}h {mins:02d}m"
+
+    def _shift_hhmm(self, hhmm: str, delay_min: int) -> str:
+        if not hhmm:
+            return ""
+        try:
+            dt = self._parse_time_ist(hhmm) + timedelta(minutes=delay_min)
+            return dt.strftime("%H:%M")
+        except Exception:
+            return hhmm
 
     def _walk_buffer_minutes(self, walk_pace: str) -> int:
         if walk_pace == "SOLO_LIGHT":
@@ -540,6 +551,104 @@ class RailServiceImpl(IRailService):
             upcomingCoords=upcoming,
             stations=stations,
             currentPosition=current_pos,
+        )
+
+    async def get_train_schedule(
+        self, train_no: str, to_station: Optional[str] = None
+    ) -> TrainScheduleResponse:
+        train_clean = train_no.strip()
+        to_clean = to_station.strip().upper() if to_station else ""
+        static_key = f"STATIC_SCHEDULE:{train_clean}:{to_clean or 'FULL'}"
+
+        cached = self.cache.get(static_key)
+        if cached:
+            raw_route = cached.payload.get("route") or []
+            train_name = str(cached.payload.get("trainName") or f"Train {train_clean}")
+        else:
+            raw = await self.client.get_train_schedule(train_clean)
+            data = raw.get("data") or {}
+            train_info = data.get("train") or {}
+            train_name = str(train_info.get("name") or f"Train {train_clean}")
+            raw_route = data.get("route") or []
+            if to_clean and raw_route:
+                match_idx = next(
+                    (
+                        i
+                        for i, item in enumerate(raw_route)
+                        if str((item.get("station") or {}).get("code", "")).upper() == to_clean
+                        or to_clean in str((item.get("station") or {}).get("name", "")).upper()
+                    ),
+                    None,
+                )
+                if match_idx is not None:
+                    raw_route = raw_route[: match_idx + 1]
+            self._put_cache(
+                static_key,
+                "ROUTE",
+                {"trainName": train_name, "route": raw_route},
+                self.config.route_cache_ttl_seconds,
+            )
+
+        live = await self.get_live_train_status(train_clean)
+        delay_min = live.delayMinutes
+        cur_code = live.currentStationCode.upper()
+        next_code = live.nextStationCode.upper()
+
+        cur_idx = next(
+            (
+                i
+                for i, item in enumerate(raw_route)
+                if cur_code
+                and str((item.get("station") or {}).get("code", "")).upper() == cur_code
+            ),
+            -1,
+        )
+        if cur_idx == -1 and next_code:
+            next_idx = next(
+                (
+                    i
+                    for i, item in enumerate(raw_route)
+                    if str((item.get("station") or {}).get("code", "")).upper() == next_code
+                ),
+                -1,
+            )
+            if next_idx > 0:
+                cur_idx = next_idx - 1
+            elif next_idx == 0:
+                cur_idx = 0
+
+        stops: list[ScheduleStopResponse] = []
+        for idx, item in enumerate(raw_route):
+            st = item.get("station") or {}
+            sched_arr = str(item.get("arrival") or "")
+            sched_dep = str(item.get("departure") or "")
+            stops.append(
+                ScheduleStopResponse(
+                    code=str(st.get("code", "")),
+                    name=str(st.get("name", "")),
+                    distanceKm=float(item.get("distance") or 0.0),
+                    platform=str(item.get("platform") or ""),
+                    scheduledArrival=sched_arr,
+                    actualArrival=self._shift_hhmm(sched_arr, delay_min) if sched_arr else "",
+                    scheduledDeparture=sched_dep,
+                    actualDeparture=self._shift_hhmm(sched_dep, delay_min) if sched_dep else "",
+                    day=int(item.get("arrivalDay") or item.get("departureDay") or 1),
+                    isCurrent=(idx == cur_idx),
+                    isPassed=(cur_idx >= 0 and idx < cur_idx),
+                )
+            )
+
+        return TrainScheduleResponse(
+            trainNo=train_clean,
+            trainName=live.trainName or train_name,
+            status=live.status,
+            delayMinutes=delay_min,
+            currentStationCode=live.currentStationCode,
+            currentStationName=live.currentStationName,
+            nextStationCode=live.nextStationCode,
+            nextStationName=live.nextStationName,
+            avgSpeedKmh=live.avgSpeedKmh,
+            stops=stops,
         )
 
     async def get_next_trains(

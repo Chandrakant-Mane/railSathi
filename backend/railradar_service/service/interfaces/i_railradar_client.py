@@ -30,3 +30,7 @@ class IRailRadarClient(ABC):
     @abstractmethod
     async def search_stations(self, query: str) -> dict[str, Any]:
         """Search Indian Railways stations by name or code."""
+
+    @abstractmethod
+    async def get_train_schedule(self, train_no: str) -> dict[str, Any]:
+        """Fetch train timetable with scheduled arrival/departure, distance, and platform."""

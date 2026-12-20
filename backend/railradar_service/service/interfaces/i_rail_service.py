@@ -13,6 +13,7 @@ from railradar_service.entity.rail_cache_entity import (
     NextTrainsListResponse,
     PnrStatusResponse,
     RouteGeometryResponse,
+    TrainScheduleResponse,
 )
 
 
@@ -35,6 +36,12 @@ class IRailService(ABC):
         self, train_no: str, to_station: Optional[str] = None
     ) -> RouteGeometryResponse:
         """Fetch GeoJSON route geometry mapped to Leaflet [lat, lon] coordinates."""
+
+    @abstractmethod
+    async def get_train_schedule(
+        self, train_no: str, to_station: Optional[str] = None
+    ) -> TrainScheduleResponse:
+        """Fetch station-by-station scheduled and actual/expected arrival & departure times."""
 
     @abstractmethod
     async def get_next_trains(

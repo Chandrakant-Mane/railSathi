@@ -1,5 +1,6 @@
 export const APP_ROUTES = {
   HOME: '/',
+  SEARCH: '/search',
   SCAN: '/scan',
   SCAN_REVIEW: '/scan/review',
   TRACK: '/track',
