@@ -90,6 +90,38 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
     }
   }
 
+  /** Unlock HTMLAudioElement during a user gesture (Set Alarm) so background triggers can play later. */
+  public primeAlarmAudio(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!this.alarmAudio) {
+        this.alarmAudio = new Audio(envConfig.alarmAudioUrl);
+      }
+      this.alarmAudio.loop = true;
+      this.alarmAudio.muted = true;
+      const p = this.alarmAudio.play();
+      if (p) {
+        void p
+          .then(() => {
+            if (this.alarmAudio) {
+              this.alarmAudio.pause();
+              this.alarmAudio.currentTime = 0;
+              this.alarmAudio.muted = false;
+            }
+          })
+          .catch(() => {
+            if (this.alarmAudio) {
+              this.alarmAudio.muted = false;
+            }
+          });
+      } else {
+        this.alarmAudio.muted = false;
+      }
+    } catch {
+      // Ignore audio prime errors
+    }
+  }
+
   public triggerAlarmVibrationAndSound(): void {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       navigator.vibrate([400, 200, 400]);
@@ -100,9 +132,12 @@ export class SensorAlarmServiceImpl implements SensorAlarmService {
       }
     }
 
-    if (typeof window !== 'undefined' && !this.alarmAudio) {
+    if (typeof window !== 'undefined') {
       try {
-        this.alarmAudio = new Audio(envConfig.alarmAudioUrl);
+        if (!this.alarmAudio) {
+          this.alarmAudio = new Audio(envConfig.alarmAudioUrl);
+        }
+        this.alarmAudio.muted = false;
         this.alarmAudio.loop = true;
         void this.alarmAudio.play().catch(() => {
           const unlock = () => {

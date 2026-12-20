@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { SleepGuardianMonitor } from '@/components/nav/SleepGuardianMonitor';
 import { TranslationManager } from '@/components/nav/TranslationManager';
 import { useAuthStore } from '@/services/hooks/useAuthStore';
 import { useLanguageStore } from '@/services/hooks/useLanguageStore';
@@ -24,6 +25,7 @@ export function RailBootstrap({ children }: { children: React.ReactNode }) {
   return (
     <>
       <TranslationManager />
+      <SleepGuardianMonitor />
       {children}
     </>
   );

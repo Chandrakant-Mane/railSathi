@@ -1,40 +1,35 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
 import { envConfig } from '@/config/envConfig';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
-import { ApiEndpoints } from '@/http/ApiEndpoints';
-import { ApiHttpClient } from '@/http/ApiHttpClient';
 import { useAdaptiveGps } from '@/services/hooks/useAdaptiveGps';
 import { useRailStore } from '@/services/hooks/useRailStore';
-import { useWakeAlarm } from '@/services/hooks/useWakeAlarm';
+import { sensorAlarmService } from '@/services/impl/SensorAlarmServiceImpl';
 import { formatEtaDuration } from '@/util/timeFormatUtil';
-
-const TrackingStatusSchema = z.object({
-  tripId: z.string(),
-  destStation: z.string().optional(),
-  wakeLeadMin: z.number(),
-  alarmMode: z.enum(['TIME', 'STATION']).optional(),
-  wakeStopsBefore: z.number().optional(),
-  stopsBeforeDest: z.number().nullable().optional(),
-  currentStationName: z.string().nullable().optional(),
-  isAwake: z.boolean(),
-  triggerAlarm: z.boolean(),
-  etaMins: z.number().nullable().optional(),
-});
 
 export default function WakeUpAlarmPage() {
   const {
     trips,
     sleepSession,
     activeTripId,
+    alarmArmed,
+    alarmTripId,
+    alarmMode: storedAlarmMode,
+    alarmStopsBefore: storedStopsBefore,
+    alarmRinging,
+    alarmDestStation,
+    alarmEtaMin,
+    alarmStopsLeft,
     setDestinationAlarm,
+    setAlarmTriggerState,
     acknowledgeSleepAlarm,
   } = useRailStore();
 
-  const tripId = activeTripId ?? trips[0]?.tripId ?? sleepSession?.tripId ?? '';
+  const validAlarmTripId =
+    alarmTripId && trips.some((t) => t.tripId === alarmTripId) ? alarmTripId : null;
+  const tripId = validAlarmTripId ?? activeTripId ?? trips[0]?.tripId ?? sleepSession?.tripId ?? '';
   const activeTrip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
 
   const gps = useAdaptiveGps(
@@ -43,21 +38,20 @@ export default function WakeUpAlarmPage() {
     sleepSession?.signalMode ?? 'GPS_STRONG',
   );
 
-  const [alarmMode, setAlarmMode] = useState<'TIME' | 'STATION'>('TIME');
+  const [alarmMode, setAlarmMode] = useState<'TIME' | 'STATION'>(storedAlarmMode);
   const [leadMin, setLeadMin] = useState<number>(
     sleepSession?.wakeLeadMin ?? envConfig.defaultWakeLeadMin,
   );
-  const [stopsBefore, setStopsBefore] = useState<number>(2);
-  const [stopsLeftLive, setStopsLeftLive] = useState<number | null>(null);
+  const [stopsBefore, setStopsBefore] = useState<number>(storedStopsBefore);
   const [savingAlarm, setSavingAlarm] = useState(false);
-  const [alarmArmed, setAlarmArmed] = useState(false);
   const [alarmArmedNotice, setAlarmArmedNotice] = useState(false);
   const [alarmCancelledNotice, setAlarmCancelledNotice] = useState(false);
-  const [isRingingMode, setIsRingingMode] = useState(false);
-  const [triggeredTripId, setTriggeredTripId] = useState<string | null>(null);
-  const [backendDestStation, setBackendDestStation] = useState<string | null>(null);
-  const [backendEtaMin, setBackendEtaMin] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const isRingingMode = alarmRinging;
+  const stopsLeftLive = alarmStopsLeft;
+  const backendDestStation = alarmDestStation;
+  const backendEtaMin = alarmEtaMin;
 
   // Interactive slide-to-awake state
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -70,43 +64,12 @@ export default function WakeUpAlarmPage() {
     }
   }, [sleepSession?.wakeLeadMin]);
 
-  // Poll backend tracking status only while the alarm is armed for the active trip
   useEffect(() => {
-    if (!ApiHttpClient.isBackendConfigured() || !alarmArmed || !tripId) {
-      return;
+    if (alarmArmed) {
+      setAlarmMode(storedAlarmMode);
+      setStopsBefore(storedStopsBefore);
     }
-    let cancelled = false;
-    const checkStatus = async () => {
-      try {
-        const status = await ApiHttpClient.request(
-          ApiEndpoints.TRACKING_STATUS(tripId),
-          TrackingStatusSchema,
-        );
-        if (cancelled) return;
-        if (status.destStation) {
-          setBackendDestStation(status.destStation);
-        }
-        if (status.stopsBeforeDest !== undefined) {
-          setStopsLeftLive(status.stopsBeforeDest);
-        }
-        if (status.triggerAlarm && !status.isAwake) {
-          if (status.etaMins !== undefined && status.etaMins !== null) {
-            setBackendEtaMin(Math.max(1, Math.round(status.etaMins)));
-          }
-          setTriggeredTripId(tripId);
-          setIsRingingMode(true);
-        }
-      } catch {
-        // Ignore transient polling errors
-      }
-    };
-    void checkStatus();
-    const timer = setInterval(() => void checkStatus(), 3000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [alarmArmed, tripId]);
+  }, [alarmArmed, storedAlarmMode, storedStopsBefore]);
 
   const liveEtaMin =
     backendEtaMin !== null
@@ -118,23 +81,13 @@ export default function WakeUpAlarmPage() {
   const isDeadReckoning =
     (sleepSession?.signalMode ?? gps.signalMode) === 'DEAD_RECKONING';
 
-  useEffect(() => {
-    if (alarmMode !== 'TIME' || !alarmArmed || sleepSession?.acknowledged) return;
-    if (gps.triggerAlarm) {
-      setIsRingingMode(true);
-    }
-  }, [alarmMode, alarmArmed, sleepSession?.acknowledged, gps.triggerAlarm]);
-
-  const shouldPlaySound = isRingingMode && !Boolean(sleepSession?.acknowledged && slidePct >= 85);
-  useWakeAlarm(shouldPlaySound, !shouldPlaySound);
-
   const handleSetAlarm = async () => {
+    sensorAlarmService.primeAlarmAudio();
     setSavingAlarm(true);
     setAlarmArmedNotice(false);
     setAlarmCancelledNotice(false);
     try {
       await setDestinationAlarm(tripId, leadMin, alarmMode, stopsBefore);
-      setAlarmArmed(true);
       setAlarmArmedNotice(true);
     } finally {
       setSavingAlarm(false);
@@ -147,9 +100,7 @@ export default function WakeUpAlarmPage() {
       if (tripId) {
         await acknowledgeSleepAlarm(tripId);
       }
-      setAlarmArmed(false);
       setAlarmArmedNotice(false);
-      setIsRingingMode(false);
       setAlarmCancelledNotice(true);
     } finally {
       setSavingAlarm(false);
@@ -158,10 +109,9 @@ export default function WakeUpAlarmPage() {
 
   const handleConfirmAwake = async () => {
     setSlidePct(100);
-    await acknowledgeSleepAlarm(triggeredTripId ?? tripId);
-    setTriggeredTripId(null);
+    await acknowledgeSleepAlarm(tripId);
     setSlidePct(0);
-    setIsRingingMode(false);
+    setAlarmTriggerState({ alarmRinging: false });
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -237,8 +187,11 @@ export default function WakeUpAlarmPage() {
                       onClick={() => {
                         setMenuOpen(false);
                         setSlidePct(0);
-                        setIsRingingMode(true);
-                        void setDestinationAlarm(tripId, leadMin, alarmMode, stopsBefore);
+                        void setDestinationAlarm(tripId, leadMin, alarmMode, stopsBefore).then(
+                          () => {
+                            setAlarmTriggerState({ alarmRinging: true });
+                          },
+                        );
                       }}
                       className="w-full text-left px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
                     >
@@ -273,11 +226,10 @@ export default function WakeUpAlarmPage() {
                       setAlarmArmedNotice(false);
                       setAlarmCancelledNotice(false);
                     }}
-                    className={`py-2 px-gutter-sm rounded-lg font-label text-label-md transition-colors ${
-                      active
-                        ? 'bg-light-primary text-light-on-primary shadow-sm'
-                        : 'text-light-on-surface-variant hover:text-light-on-surface'
-                    }`}
+                    className={`py-2 px-gutter-sm rounded-lg font-label text-label-md transition-colors ${active
+                      ? 'bg-light-primary text-light-on-primary shadow-sm'
+                      : 'text-light-on-surface-variant hover:text-light-on-surface'
+                      }`}
                   >
                     {tab.label}
                   </button>
@@ -358,11 +310,10 @@ export default function WakeUpAlarmPage() {
                           setStopsBefore(count);
                           setAlarmArmedNotice(false);
                         }}
-                        className={`py-gutter-md px-gutter-sm rounded-xl border font-label text-label-md transition-colors flex flex-col items-center gap-0.5 ${
-                          selected
-                            ? 'bg-light-primary text-light-on-primary border-light-primary shadow-sm'
-                            : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary/60'
-                        }`}
+                        className={`py-gutter-md px-gutter-sm rounded-xl border font-label text-label-md transition-colors flex flex-col items-center gap-0.5 ${selected
+                          ? 'bg-light-primary text-light-on-primary border-light-primary shadow-sm'
+                          : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary/60'
+                          }`}
                       >
                         <span className="font-headline text-title-md tabular-nums">{count}</span>
                         <span className="text-[11px] opacity-90">
@@ -384,9 +335,8 @@ export default function WakeUpAlarmPage() {
               <p className="font-body text-body-sm text-light-on-surface-variant leading-snug">
                 {alarmMode === 'TIME'
                   ? 'Uses live phone GPS distance and speed to wake you before arrival.'
-                  : `Uses live train stops to wake you ${stopsBefore} ${
-                      stopsBefore === 1 ? 'station' : 'stations'
-                    } before ${finalDestination}.`}
+                  : `Uses live train stops to wake you ${stopsBefore} ${stopsBefore === 1 ? 'station' : 'stations'
+                  } before ${finalDestination}.`}
               </p>
             </div>
 
@@ -417,16 +367,15 @@ export default function WakeUpAlarmPage() {
                 </button>
               )}
 
-              {alarmArmedNotice && (
+              {(alarmArmed || alarmArmedNotice) && !alarmCancelledNotice && (
                 <p
                   role="status"
                   className="text-center font-label text-label-sm text-light-emerald"
                 >
                   {alarmMode === 'TIME'
                     ? `Alarm set for ${leadMin} minutes before ${finalDestination}`
-                    : `Alarm set for ${stopsBefore} ${
-                        stopsBefore === 1 ? 'station' : 'stations'
-                      } before ${finalDestination}`}
+                    : `Alarm set for ${stopsBefore} ${stopsBefore === 1 ? 'station' : 'stations'
+                    } before ${finalDestination}`}
                 </p>
               )}
 
@@ -481,9 +430,8 @@ export default function WakeUpAlarmPage() {
                       <>
                         {stopsLeftLive !== null
                           ? `${stopsLeftLive} ${stopsLeftLive === 1 ? 'station' : 'stations'} away`
-                          : `Alert set for ${stopsBefore} ${
-                              stopsBefore === 1 ? 'station' : 'stations'
-                            } before arrival`}
+                          : `Alert set for ${stopsBefore} ${stopsBefore === 1 ? 'station' : 'stations'
+                          } before arrival`}
                       </>
                     ) : liveEtaMin !== null ? (
                       <>
@@ -537,9 +485,8 @@ export default function WakeUpAlarmPage() {
                 }
               }}
               aria-label="Slide to confirm I'm Awake"
-              className={`relative w-full h-14 rounded-full p-1.5 flex items-center shadow-md select-none cursor-pointer transition-colors duration-state-change ease-state-change ${
-                sleepSession?.acknowledged ? 'bg-light-emerald' : 'bg-light-primary'
-              }`}
+              className={`relative w-full h-14 rounded-full p-1.5 flex items-center shadow-md select-none cursor-pointer transition-colors duration-state-change ease-state-change ${sleepSession?.acknowledged ? 'bg-light-emerald' : 'bg-light-primary'
+                }`}
             >
               <div
                 onPointerDown={(e) => {
@@ -547,9 +494,8 @@ export default function WakeUpAlarmPage() {
                   if (!sleepSession?.acknowledged) setDragging(true);
                 }}
                 style={{
-                  transform: `translateX(${
-                    sleepSession?.acknowledged ? 0 : Math.min(slidePct * 2.2, 220)
-                  }px)`,
+                  transform: `translateX(${sleepSession?.acknowledged ? 0 : Math.min(slidePct * 2.2, 220)
+                    }px)`,
                 }}
                 className="w-11 h-11 rounded-full bg-light-surface-container-lowest text-light-primary flex items-center justify-center shrink-0 shadow-sm transition-transform"
               >
@@ -581,7 +527,7 @@ export default function WakeUpAlarmPage() {
                 type="button"
                 onClick={() => {
                   setSlidePct(0);
-                  setIsRingingMode(false);
+                  setAlarmTriggerState({ alarmRinging: false });
                 }}
                 className="font-label text-label-md text-light-primary underline underline-offset-4"
               >

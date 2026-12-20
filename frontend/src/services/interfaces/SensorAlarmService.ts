@@ -21,6 +21,7 @@ export interface SensorAlarmService {
   queueOrSendTelemetry(tripId: string, reading: GpsReading): Promise<TelemetryResult | null>;
   requestWakeLock(): Promise<void>;
   releaseWakeLock(): Promise<void>;
+  primeAlarmAudio(): void;
   triggerAlarmVibrationAndSound(): void;
   stopAlarmEffects(): void;
 }

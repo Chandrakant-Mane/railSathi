@@ -23,6 +23,14 @@ interface RailState {
   passes: TravelPass[];
   notifications: NotificationTimeline | null;
   sleepSession: SleepSession | null;
+  alarmArmed: boolean;
+  alarmTripId: string | null;
+  alarmMode: 'TIME' | 'STATION';
+  alarmStopsBefore: number;
+  alarmRinging: boolean;
+  alarmDestStation: string | null;
+  alarmEtaMin: number | null;
+  alarmStopsLeft: number | null;
   errorMessage: string | null;
 
   initializeApp: (force?: boolean) => Promise<void>;
@@ -38,6 +46,12 @@ interface RailState {
     alarmMode?: 'TIME' | 'STATION',
     wakeStopsBefore?: number,
   ) => Promise<SleepSession | null>;
+  setAlarmTriggerState: (patch: {
+    alarmRinging?: boolean;
+    alarmDestStation?: string | null;
+    alarmEtaMin?: number | null;
+    alarmStopsLeft?: number | null;
+  }) => void;
   acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
   tickSleepEscalation: (tripId: string) => Promise<void>;
   upsertPass: (pass: TravelPass) => Promise<void>;
@@ -143,6 +157,33 @@ function buildNotificationsForJourney(
     : currentNotif;
 }
 
+const ARMED_ALARM_STORAGE_KEY = 'railsathi_armed_alarm';
+
+function readStoredArmedAlarm(): {
+  tripId: string;
+  alarmMode: 'TIME' | 'STATION';
+  wakeStopsBefore: number;
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ARMED_ALARM_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      tripId?: string;
+      alarmMode?: 'TIME' | 'STATION';
+      wakeStopsBefore?: number;
+    };
+    if (!parsed.tripId) return null;
+    return {
+      tripId: parsed.tripId,
+      alarmMode: parsed.alarmMode === 'STATION' ? 'STATION' : 'TIME',
+      wakeStopsBefore: typeof parsed.wakeStopsBefore === 'number' ? parsed.wakeStopsBefore : 2,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const useRailStore = create<RailState>((set, get) => ({
   loading: false,
   initialized: false,
@@ -154,6 +195,14 @@ export const useRailStore = create<RailState>((set, get) => ({
   passes: [],
   notifications: null,
   sleepSession: null,
+  alarmArmed: false,
+  alarmTripId: null,
+  alarmMode: 'TIME',
+  alarmStopsBefore: 2,
+  alarmRinging: false,
+  alarmDestStation: null,
+  alarmEtaMin: null,
+  alarmStopsLeft: null,
   errorMessage: null,
 
   initializeApp: async (force = false) => {
@@ -174,6 +223,19 @@ export const useRailStore = create<RailState>((set, get) => ({
         activeTrip ? journeyClientService.getSleepSession(activeTrip.tripId) : Promise.resolve(null),
       ]);
 
+      const storedAlarm = readStoredArmedAlarm();
+      const storedTripExists = Boolean(
+        storedAlarm && trips.some((t) => t.tripId === storedAlarm.tripId),
+      );
+      if (storedAlarm && !storedTripExists && typeof window !== 'undefined') {
+        window.localStorage.removeItem(ARMED_ALARM_STORAGE_KEY);
+      }
+      const restoredArmed = Boolean(
+        storedAlarm &&
+          storedTripExists &&
+          (sleepSession?.tripId !== storedAlarm.tripId || !sleepSession?.acknowledged),
+      );
+
       set({
         loading: false,
         initialized: true,
@@ -184,6 +246,14 @@ export const useRailStore = create<RailState>((set, get) => ({
         passes,
         notifications,
         sleepSession,
+        ...(restoredArmed && storedAlarm
+          ? {
+              alarmArmed: true,
+              alarmTripId: storedAlarm.tripId,
+              alarmMode: storedAlarm.alarmMode,
+              alarmStopsBefore: storedAlarm.wakeStopsBefore,
+            }
+          : {}),
       });
     } catch (err) {
       set({
@@ -240,6 +310,20 @@ export const useRailStore = create<RailState>((set, get) => ({
 
   deleteTrip: async (tripId) => {
     const trips = await journeyClientService.deleteTrip(tripId);
+    if (get().alarmTripId === tripId) {
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(ARMED_ALARM_STORAGE_KEY);
+      }
+      set({
+        trips,
+        alarmArmed: false,
+        alarmTripId: null,
+        alarmRinging: false,
+        alarmEtaMin: null,
+        alarmStopsLeft: null,
+      });
+      return;
+    }
     set({ trips });
   },
 
@@ -270,19 +354,42 @@ export const useRailStore = create<RailState>((set, get) => ({
       alarmMode,
       wakeStopsBefore,
     );
-    if (updated) {
-      set({ sleepSession: updated });
+    if (typeof window !== 'undefined' && tripId) {
+      window.localStorage.setItem(
+        ARMED_ALARM_STORAGE_KEY,
+        JSON.stringify({ tripId, alarmMode, wakeStopsBefore }),
+      );
     }
+    set({
+      ...(updated ? { sleepSession: updated } : {}),
+      alarmArmed: true,
+      alarmTripId: tripId,
+      alarmMode,
+      alarmStopsBefore: wakeStopsBefore,
+      alarmRinging: false,
+    });
     return updated;
   },
 
+  setAlarmTriggerState: (patch) => {
+    set(patch);
+  },
+
   acknowledgeSleepAlarm: async (tripId) => {
-    const current = get().sleepSession;
-    if (current) {
-      set({
-        sleepSession: { ...current, acknowledged: true, escalationSecondsLeft: 0 },
-      });
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(ARMED_ALARM_STORAGE_KEY);
     }
+    const current = get().sleepSession;
+    set({
+      alarmArmed: false,
+      alarmTripId: null,
+      alarmRinging: false,
+      alarmEtaMin: null,
+      alarmStopsLeft: null,
+      ...(current
+        ? { sleepSession: { ...current, acknowledged: true, escalationSecondsLeft: 0 } }
+        : {}),
+    });
     const updated = await journeyClientService.acknowledgeWakeAlarm(tripId);
     if (updated) {
       set({ sleepSession: updated });
