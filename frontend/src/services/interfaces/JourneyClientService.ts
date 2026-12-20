@@ -29,7 +29,12 @@ export interface JourneyClientService {
   evaluateTripLive(trip: Journey): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;
-  setDestinationAlarm(tripId: string, wakeLeadMin: number): Promise<SleepSession | null>;
+  setDestinationAlarm(
+    tripId: string,
+    wakeLeadMin: number,
+    alarmMode?: 'TIME' | 'STATION',
+    wakeStopsBefore?: number,
+  ): Promise<SleepSession | null>;
   acknowledgeWakeAlarm(tripId: string): Promise<SleepSession | null>;
   decrementEscalationTimer(tripId: string): Promise<SleepSession | null>;
 

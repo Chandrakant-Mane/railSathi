@@ -16,6 +16,10 @@ const TrackingStatusSchema = z.object({
   tripId: z.string(),
   destStation: z.string().optional(),
   wakeLeadMin: z.number(),
+  alarmMode: z.enum(['TIME', 'STATION']).optional(),
+  wakeStopsBefore: z.number().optional(),
+  stopsBeforeDest: z.number().nullable().optional(),
+  currentStationName: z.string().nullable().optional(),
   isAwake: z.boolean(),
   triggerAlarm: z.boolean(),
   etaMins: z.number().nullable().optional(),
@@ -39,9 +43,12 @@ export default function WakeUpAlarmPage() {
     sleepSession?.signalMode ?? 'GPS_STRONG',
   );
 
+  const [alarmMode, setAlarmMode] = useState<'TIME' | 'STATION'>('TIME');
   const [leadMin, setLeadMin] = useState<number>(
     sleepSession?.wakeLeadMin ?? envConfig.defaultWakeLeadMin,
   );
+  const [stopsBefore, setStopsBefore] = useState<number>(2);
+  const [stopsLeftLive, setStopsLeftLive] = useState<number | null>(null);
   const [savingAlarm, setSavingAlarm] = useState(false);
   const [alarmArmed, setAlarmArmed] = useState(false);
   const [alarmArmedNotice, setAlarmArmedNotice] = useState(false);
@@ -79,6 +86,9 @@ export default function WakeUpAlarmPage() {
         if (status.destStation) {
           setBackendDestStation(status.destStation);
         }
+        if (status.stopsBeforeDest !== undefined) {
+          setStopsLeftLive(status.stopsBeforeDest);
+        }
         if (status.triggerAlarm && !status.isAwake) {
           if (status.etaMins !== undefined && status.etaMins !== null) {
             setBackendEtaMin(Math.max(1, Math.round(status.etaMins)));
@@ -109,11 +119,11 @@ export default function WakeUpAlarmPage() {
     (sleepSession?.signalMode ?? gps.signalMode) === 'DEAD_RECKONING';
 
   useEffect(() => {
-    if (!alarmArmed || sleepSession?.acknowledged) return;
+    if (alarmMode !== 'TIME' || !alarmArmed || sleepSession?.acknowledged) return;
     if (gps.triggerAlarm) {
       setIsRingingMode(true);
     }
-  }, [alarmArmed, sleepSession?.acknowledged, gps.triggerAlarm]);
+  }, [alarmMode, alarmArmed, sleepSession?.acknowledged, gps.triggerAlarm]);
 
   const shouldPlaySound = isRingingMode && !Boolean(sleepSession?.acknowledged && slidePct >= 85);
   useWakeAlarm(shouldPlaySound, !shouldPlaySound);
@@ -123,7 +133,7 @@ export default function WakeUpAlarmPage() {
     setAlarmArmedNotice(false);
     setAlarmCancelledNotice(false);
     try {
-      await setDestinationAlarm(tripId, leadMin);
+      await setDestinationAlarm(tripId, leadMin, alarmMode, stopsBefore);
       setAlarmArmed(true);
       setAlarmArmedNotice(true);
     } finally {
@@ -228,7 +238,7 @@ export default function WakeUpAlarmPage() {
                         setMenuOpen(false);
                         setSlidePct(0);
                         setIsRingingMode(true);
-                        void setDestinationAlarm(tripId, leadMin);
+                        void setDestinationAlarm(tripId, leadMin, alarmMode, stopsBefore);
                       }}
                       className="w-full text-left px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low"
                     >
@@ -239,45 +249,131 @@ export default function WakeUpAlarmPage() {
               </div>
             </header>
 
-            <div className="flex flex-col gap-gutter-sm">
-              <span className="font-label text-label-lg text-light-primary">When</span>
-              <div className="font-headline text-headline-lg text-light-on-surface tabular-nums">
-                {leadMin} minutes before
-              </div>
-              <div className="inline-flex items-center gap-gutter-xs text-light-on-surface-variant font-label text-label-md">
-                <span
-                  className="material-symbols-outlined text-title-sm text-light-primary"
-                  style={{ fontVariationSettings: "'FILL' 1" }}
-                  aria-hidden="true"
-                >
-                  location_on
-                </span>
-                <span className="truncate">{finalDestination}</span>
-              </div>
+            {/* 2-Section Mode Switcher: Time Based vs Station Based */}
+            <div
+              role="tablist"
+              aria-label="Alarm mode"
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-light-surface-container-low border border-light-outline-variant"
+            >
+              {(
+                [
+                  { key: 'TIME', label: 'Time Based' },
+                  { key: 'STATION', label: 'Station Based' },
+                ] as const
+              ).map((tab) => {
+                const active = alarmMode === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setAlarmMode(tab.key);
+                      setAlarmArmedNotice(false);
+                      setAlarmCancelledNotice(false);
+                    }}
+                    className={`py-2 px-gutter-sm rounded-lg font-label text-label-md transition-colors ${
+                      active
+                        ? 'bg-light-primary text-light-on-primary shadow-sm'
+                        : 'text-light-on-surface-variant hover:text-light-on-surface'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
 
-              <div className="pt-gutter-sm">
-                <input
-                  type="range"
-                  min={5}
-                  max={60}
-                  step={5}
-                  value={leadMin}
-                  aria-label="Minutes before destination to trigger alarm"
-                  onChange={(e) => {
-                    setLeadMin(Number(e.target.value));
-                    setAlarmArmedNotice(false);
-                  }}
-                  style={{
-                    background: `linear-gradient(to right, #5B4FE9 ${sliderPercent}%, #E5E1F5 ${sliderPercent}%)`,
-                  }}
-                  className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-light-primary"
-                />
-                <div className="flex items-center justify-between pt-gutter-sm font-label text-label-md text-light-on-surface-variant tabular-nums">
-                  <span>5 min</span>
-                  <span>60 min</span>
+            {alarmMode === 'TIME' ? (
+              <div className="flex flex-col gap-gutter-sm">
+                <span className="font-label text-label-lg text-light-primary">When</span>
+                <div className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+                  {leadMin} minutes before
+                </div>
+                <div className="inline-flex items-center gap-gutter-xs text-light-on-surface-variant font-label text-label-md">
+                  <span
+                    className="material-symbols-outlined text-title-sm text-light-primary"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                    aria-hidden="true"
+                  >
+                    location_on
+                  </span>
+                  <span className="truncate">{finalDestination}</span>
+                </div>
+
+                <div className="pt-gutter-sm">
+                  <input
+                    type="range"
+                    min={5}
+                    max={60}
+                    step={5}
+                    value={leadMin}
+                    aria-label="Minutes before destination to trigger alarm"
+                    onChange={(e) => {
+                      setLeadMin(Number(e.target.value));
+                      setAlarmArmedNotice(false);
+                    }}
+                    style={{
+                      background: `linear-gradient(to right, #5B4FE9 ${sliderPercent}%, #E5E1F5 ${sliderPercent}%)`,
+                    }}
+                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-light-primary"
+                  />
+                  <div className="flex items-center justify-between pt-gutter-sm font-label text-label-md text-light-on-surface-variant tabular-nums">
+                    <span>5 min</span>
+                    <span>60 min</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-gutter-md">
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-lg text-light-primary">
+                    Alert me before destination
+                  </span>
+                  <div className="font-headline text-headline-lg text-light-on-surface tabular-nums">
+                    {stopsBefore} {stopsBefore === 1 ? 'station' : 'stations'} before
+                  </div>
+                  <div className="inline-flex items-center gap-gutter-xs text-light-on-surface-variant font-label text-label-md">
+                    <span
+                      className="material-symbols-outlined text-title-sm text-light-primary"
+                      style={{ fontVariationSettings: "'FILL' 1" }}
+                      aria-hidden="true"
+                    >
+                      location_on
+                    </span>
+                    <span className="truncate">{finalDestination}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-gutter-sm">
+                  {[1, 2, 3].map((count) => {
+                    const selected = stopsBefore === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setStopsBefore(count);
+                          setAlarmArmedNotice(false);
+                        }}
+                        className={`py-gutter-md px-gutter-sm rounded-xl border font-label text-label-md transition-colors flex flex-col items-center gap-0.5 ${
+                          selected
+                            ? 'bg-light-primary text-light-on-primary border-light-primary shadow-sm'
+                            : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:border-light-primary/60'
+                        }`}
+                      >
+                        <span className="font-headline text-title-md tabular-nums">{count}</span>
+                        <span className="text-[11px] opacity-90">
+                          {count === 1 ? 'station' : 'stations'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl bg-light-primary-container/45 border border-light-primary/15 px-gutter-md py-gutter-md flex items-center gap-gutter-md">
               <span className="w-7 h-7 rounded-full border border-light-primary text-light-primary flex items-center justify-center shrink-0">
@@ -286,7 +382,11 @@ export default function WakeUpAlarmPage() {
                 </span>
               </span>
               <p className="font-body text-body-sm text-light-on-surface-variant leading-snug">
-                Alerts you before reaching your final arrival station.
+                {alarmMode === 'TIME'
+                  ? 'Uses live phone GPS distance and speed to wake you before arrival.'
+                  : `Uses live train stops to wake you ${stopsBefore} ${
+                      stopsBefore === 1 ? 'station' : 'stations'
+                    } before ${finalDestination}.`}
               </p>
             </div>
 
@@ -322,7 +422,11 @@ export default function WakeUpAlarmPage() {
                   role="status"
                   className="text-center font-label text-label-sm text-light-emerald"
                 >
-                  Alarm set for {leadMin} minutes before {finalDestination}
+                  {alarmMode === 'TIME'
+                    ? `Alarm set for ${leadMin} minutes before ${finalDestination}`
+                    : `Alarm set for ${stopsBefore} ${
+                        stopsBefore === 1 ? 'station' : 'stations'
+                      } before ${finalDestination}`}
                 </p>
               )}
 
@@ -373,7 +477,15 @@ export default function WakeUpAlarmPage() {
                     {finalDestination}
                   </span>
                   <span className="font-body text-body-md text-light-on-surface-variant tabular-nums">
-                    {liveEtaMin !== null ? (
+                    {alarmMode === 'STATION' ? (
+                      <>
+                        {stopsLeftLive !== null
+                          ? `${stopsLeftLive} ${stopsLeftLive === 1 ? 'station' : 'stations'} away`
+                          : `Alert set for ${stopsBefore} ${
+                              stopsBefore === 1 ? 'station' : 'stations'
+                            } before arrival`}
+                      </>
+                    ) : liveEtaMin !== null ? (
                       <>
                         Arrives in{' '}
                         <span className="font-title text-light-primary">

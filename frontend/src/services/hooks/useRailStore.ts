@@ -32,7 +32,12 @@ interface RailState {
   deleteTrip: (tripId: string) => Promise<void>;
   deleteTripLeg: (tripId: string, legNumber: number) => Promise<void>;
   applyDemoDelay: (tripId: string, delayMin: number) => Promise<Journey>;
-  setDestinationAlarm: (tripId: string, wakeLeadMin: number) => Promise<SleepSession | null>;
+  setDestinationAlarm: (
+    tripId: string,
+    wakeLeadMin: number,
+    alarmMode?: 'TIME' | 'STATION',
+    wakeStopsBefore?: number,
+  ) => Promise<SleepSession | null>;
   acknowledgeSleepAlarm: (tripId: string) => Promise<void>;
   tickSleepEscalation: (tripId: string) => Promise<void>;
   upsertPass: (pass: TravelPass) => Promise<void>;
@@ -251,8 +256,13 @@ export const useRailStore = create<RailState>((set, get) => ({
     return updated;
   },
 
-  setDestinationAlarm: async (tripId, wakeLeadMin) => {
-    const updated = await journeyClientService.setDestinationAlarm(tripId, wakeLeadMin);
+  setDestinationAlarm: async (tripId, wakeLeadMin, alarmMode = 'TIME', wakeStopsBefore = 2) => {
+    const updated = await journeyClientService.setDestinationAlarm(
+      tripId,
+      wakeLeadMin,
+      alarmMode,
+      wakeStopsBefore,
+    );
     if (updated) {
       set({ sleepSession: updated });
     }

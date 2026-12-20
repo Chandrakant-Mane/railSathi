@@ -394,6 +394,9 @@ class TripServiceImpl(ITripService):
         entity.destLat = dest_lat
         entity.destLng = dest_lng
         entity.wakeLeadMin = req.wakeLeadMin
+        entity.alarmMode = req.alarmMode
+        if req.wakeStopsBefore is not None:
+            entity.wakeStopsBefore = req.wakeStopsBefore
         entity.isAwake = False
         entity.triggerAlarm = False
         self._repo.save(entity)
@@ -405,6 +408,8 @@ class TripServiceImpl(ITripService):
             destLat=entity.destLat,
             destLng=entity.destLng,
             wakeLeadMin=entity.wakeLeadMin,
+            alarmMode=entity.alarmMode,
+            wakeStopsBefore=entity.wakeStopsBefore,
             isAwake=entity.isAwake,
         )
 
@@ -467,7 +472,8 @@ class TripServiceImpl(ITripService):
             else 0
         )
         trigger_alarm = (
-            not entity.isAwake
+            entity.alarmMode == "TIME"
+            and not entity.isAwake
             and eta_mins is not None
             and eta_mins <= (entity.wakeLeadMin + early_mins)
         )
@@ -503,13 +509,76 @@ class TripServiceImpl(ITripService):
         entity = self._repo.find_by_id(user_id, trip_id)
         if not entity:
             raise TripException(TripErrorCode.TRIP_NOT_FOUND, f"Trip '{trip_id}' not found.")
+
+        stops_before: Optional[int] = None
+        curr_station_name: Optional[str] = None
+        trigger_alarm = entity.triggerAlarm
+
+        if entity.alarmMode == "STATION" and not entity.isAwake:
+            all_legs = [
+                entity.leg1,
+                *([entity.leg2] if entity.leg2 else []),
+                *entity.additionalLegs,
+            ]
+            active_leg = _resolve_active_leg(all_legs, entity.activeLegNumber)
+            stops_before, curr_station_name = self._evaluate_station_alarm(
+                train_no=active_leg.trainNo,
+                dest_station=entity.destStation or active_leg.toStation,
+                dest_code=active_leg.toCode,
+            )
+            if stops_before is not None and 0 <= stops_before <= entity.wakeStopsBefore:
+                trigger_alarm = True
+                entity.triggerAlarm = True
+                self._repo.save(entity)
+
         return TrackingStatusRes(
             tripId=entity.tripId,
             destStation=entity.destStation or entity.leg1.toStation,
             wakeLeadMin=entity.wakeLeadMin,
+            alarmMode=entity.alarmMode,
+            wakeStopsBefore=entity.wakeStopsBefore,
+            stopsBeforeDest=stops_before,
+            currentStationName=curr_station_name,
             isAwake=entity.isAwake,
-            triggerAlarm=entity.triggerAlarm,
+            triggerAlarm=trigger_alarm,
             etaMins=entity.lastEtaMins,
             distanceKm=entity.lastDistanceKm,
             mode=entity.trackingMode,
         )
+
+    def _evaluate_station_alarm(
+        self, train_no: str, dest_station: str, dest_code: str
+    ) -> tuple[Optional[int], Optional[str]]:
+        """Query RailRadar live location to count remaining halts before destination."""
+        import os
+        import httpx
+
+        api_key = os.getenv("RAILRADAR_API_KEY", "").strip()
+        if not api_key:
+            return None, None
+        base_url = os.getenv("RAILRADAR_BASE_URL", "https://api.railradar.in").rstrip("/")
+        try:
+            with httpx.Client(timeout=6.0) as client:
+                resp = client.get(
+                    f"{base_url}/v1/trains/{train_no}/live",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                )
+            if resp.status_code != 200:
+                return None, None
+            payload = resp.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, dict):
+                return None, None
+            from daily_commute_service.controller import evaluate_stops_before_source
+
+            target_query = f"{dest_station} ({dest_code})" if dest_code else dest_station
+            curr_name, _, _, stops_before, _, _, _ = evaluate_stops_before_source(
+                live_data=data,
+                from_station=target_query,
+                notify_stops=[1, 2, 3],
+                train_number=train_no,
+                train_name=str(data.get("trainName") or f"Train {train_no}"),
+            )
+            return stops_before, curr_name
+        except Exception:
+            return None, None

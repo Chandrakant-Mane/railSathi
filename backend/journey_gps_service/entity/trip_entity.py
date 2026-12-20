@@ -36,6 +36,8 @@ class JourneyDTO(BaseModel):
     transferStationCode: str
     walkPace: Literal["SOLO_LIGHT", "STANDARD", "FAMILY_HEAVY"] = "STANDARD"
     wakeLeadMin: int = 20
+    alarmMode: Literal["TIME", "STATION"] = "TIME"
+    wakeStopsBefore: int = 2
     activeLegNumber: int = 1
     destStation: Optional[str] = None
     destLat: float = 18.5289

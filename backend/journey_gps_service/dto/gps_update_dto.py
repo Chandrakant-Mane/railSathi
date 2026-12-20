@@ -59,7 +59,9 @@ class CreateTripReq(BaseModel):
 class UpdateAlarmReq(BaseModel):
     """Request DTO for PATCH /api/v1/trips/{tripId}/alarm."""
 
-    wakeLeadMin: int = Field(..., ge=5, le=60)
+    wakeLeadMin: int = Field(default=20, ge=5, le=60)
+    alarmMode: Literal["TIME", "STATION"] = "TIME"
+    wakeStopsBefore: Optional[int] = Field(default=None, ge=1, le=3)
     activeLegNumber: Optional[int] = Field(default=None, ge=1)
     destLat: Optional[float] = None
     destLng: Optional[float] = None
@@ -74,6 +76,8 @@ class UpdateAlarmRes(BaseModel):
     destLat: float
     destLng: float
     wakeLeadMin: int
+    alarmMode: Literal["TIME", "STATION"] = "TIME"
+    wakeStopsBefore: int = 2
     isAwake: bool
 
 
@@ -122,6 +126,10 @@ class TrackingStatusRes(BaseModel):
     tripId: str
     destStation: str
     wakeLeadMin: int
+    alarmMode: Literal["TIME", "STATION"] = "TIME"
+    wakeStopsBefore: int = 2
+    stopsBeforeDest: Optional[int] = None
+    currentStationName: Optional[str] = None
     isAwake: bool
     triggerAlarm: bool
     etaMins: Optional[float] = None
