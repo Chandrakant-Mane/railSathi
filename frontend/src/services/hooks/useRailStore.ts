@@ -217,7 +217,18 @@ export const useRailStore = create<RailState>((set, get) => ({
         journeyClientService.getNotifications(),
       ]);
 
-      const activeTrip = trips[0] ?? null;
+      const evaluatedTrips = await Promise.all(
+        trips.map(async (t) => {
+          if (!t.leg2) return t;
+          try {
+            return await journeyClientService.evaluateTripLive(t);
+          } catch {
+            return t;
+          }
+        }),
+      );
+
+      const activeTrip = evaluatedTrips[0] ?? null;
       const [activeGeometry, sleepSession] = await Promise.all([
         activeTrip ? journeyClientService.getRouteGeometry(activeTrip.leg1.trainNo) : Promise.resolve(null),
         activeTrip ? journeyClientService.getSleepSession(activeTrip.tripId) : Promise.resolve(null),
@@ -225,7 +236,7 @@ export const useRailStore = create<RailState>((set, get) => ({
 
       const storedAlarm = readStoredArmedAlarm();
       const storedTripExists = Boolean(
-        storedAlarm && trips.some((t) => t.tripId === storedAlarm.tripId),
+        storedAlarm && evaluatedTrips.some((t) => t.tripId === storedAlarm.tripId),
       );
       if (storedAlarm && !storedTripExists && typeof window !== 'undefined') {
         window.localStorage.removeItem(ARMED_ALARM_STORAGE_KEY);
@@ -237,7 +248,7 @@ export const useRailStore = create<RailState>((set, get) => ({
       );
 
       let hydratedNotifications = notifications;
-      for (const t of trips) {
+      for (const t of evaluatedTrips) {
         hydratedNotifications =
           buildNotificationsForJourney(t, hydratedNotifications) ?? hydratedNotifications;
       }
@@ -245,7 +256,7 @@ export const useRailStore = create<RailState>((set, get) => ({
       set({
         loading: false,
         initialized: true,
-        trips,
+        trips: evaluatedTrips,
         activeTripId: activeTrip?.tripId ?? null,
         activeGeometry,
         profile,
