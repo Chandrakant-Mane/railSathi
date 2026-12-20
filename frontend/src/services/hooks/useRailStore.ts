@@ -236,6 +236,12 @@ export const useRailStore = create<RailState>((set, get) => ({
           (sleepSession?.tripId !== storedAlarm.tripId || !sleepSession?.acknowledged),
       );
 
+      let hydratedNotifications = notifications;
+      for (const t of trips) {
+        hydratedNotifications =
+          buildNotificationsForJourney(t, hydratedNotifications) ?? hydratedNotifications;
+      }
+
       set({
         loading: false,
         initialized: true,
@@ -244,7 +250,7 @@ export const useRailStore = create<RailState>((set, get) => ({
         activeGeometry,
         profile,
         passes,
-        notifications,
+        notifications: hydratedNotifications,
         sleepSession,
         ...(restoredArmed && storedAlarm
           ? {

@@ -231,14 +231,19 @@ export default function NotificationAlertsPage() {
         )}
 
         <section className="flex flex-col gap-gutter-md" aria-label="Earlier notifications">
-          <h2 className="font-title text-title-md text-light-on-surface">Earlier Updates</h2>
+          {(earlier.length > 0 || (!featured && !missedTrip?.leg2)) && (
+            <h2 className="font-title text-title-md text-light-on-surface">Earlier Updates</h2>
+          )}
 
           {earlier.length === 0 ? (
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-xl text-center">
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                No notifications yet.
-              </p>
-            </div>
+            !featured &&
+            !missedTrip?.leg2 && (
+              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-xl text-center">
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  No notifications yet.
+                </p>
+              </div>
+            )
           ) : (
             <div className="flex flex-col gap-gutter-sm">
               {earlier.map((item) => {
