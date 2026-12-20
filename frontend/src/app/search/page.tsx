@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AppHeader } from '@/components/nav/AppHeader';
@@ -63,7 +63,7 @@ const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const SEARCH_STATE_KEY = 'railsathi_train_search_state';
 
-export default function SearchTrainPage() {
+function SearchTrainContent() {
   const searchParams = useSearchParams();
   const autoSearchRanRef = useRef(false);
 
@@ -649,5 +649,13 @@ export default function SearchTrainPage() {
 
       <BottomTabBar />
     </>
+  );
+}
+
+export default function SearchTrainPage() {
+  return (
+    <Suspense fallback={null}>
+      <SearchTrainContent />
+    </Suspense>
   );
 }
