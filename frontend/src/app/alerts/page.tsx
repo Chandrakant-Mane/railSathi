@@ -58,13 +58,19 @@ export default function NotificationAlertsPage() {
   const featured = notifications?.featuredCriticalAlert ?? null;
   const earlier = notifications?.earlierUpdates ?? [];
 
-  // Detect any 2-leg trip where Leg 2 is missed or at high risk
+  // Detect any 2-leg trip where Leg 2 is missed, high risk, or Leg 1 is delayed (>= 1m)
   const missedTrip =
     trips.find(
       (t) =>
         Boolean(t.leg2) &&
         (t.riskLevel === 'MISSED' || t.riskLevel === 'HIGH_RISK'),
-    ) ?? null;
+    ) ??
+    trips.find(
+      (t) =>
+        Boolean(t.leg2) &&
+        (t.liveDelayMinutes >= 1 || (t.leg1?.delayMinutes ?? 0) >= 1),
+    ) ??
+    null;
 
   const activeMissedTrip = missedTrip ?? trips.find((t) => Boolean(t.leg2)) ?? null;
   const fallbackLeg1 = activeMissedTrip?.leg1 ?? null;
@@ -169,11 +175,19 @@ export default function NotificationAlertsPage() {
                     role="status"
                     className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm"
                   >
-                    <span>{missedTrip.riskLevel === 'MISSED' ? 'Connection Missed' : 'High Risk Connection'}</span>
+                    <span>
+                      {missedTrip.riskLevel === 'MISSED'
+                        ? 'Connection Missed'
+                        : missedTrip.riskLevel === 'HIGH_RISK'
+                          ? 'High Risk Connection'
+                          : `Train Delayed (+${Math.max(missedTrip.liveDelayMinutes, missedTrip.leg1.delayMinutes)}m)`}
+                    </span>
                   </span>
                 </div>
                 <h2 className="font-headline text-title-lg text-light-on-surface text-balance">
-                  You may miss {missedTrip.leg2.trainNo} {missedTrip.leg2.trainName}
+                  {missedTrip.riskLevel === 'MISSED' || missedTrip.riskLevel === 'HIGH_RISK'
+                    ? `You may miss ${missedTrip.leg2.trainNo} ${missedTrip.leg2.trainName}`
+                    : `Leg 1 delayed before ${missedTrip.leg2.trainNo} ${missedTrip.leg2.trainName}`}
                 </h2>
               </header>
 

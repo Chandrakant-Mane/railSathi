@@ -13,7 +13,7 @@ import {
 } from '@/components/track/WhereIsMyTrainTimeline';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
-const DEMO_DELAY_STEPS = [20, 45, 0] as const;
+const DEMO_DELAY_STEPS = [1, 20, 45, 0] as const;
 
 export default function IndividualLiveJourneyPage({
   params,
@@ -25,7 +25,7 @@ export default function IndividualLiveJourneyPage({
   const legParam = Number(searchParams.get('leg') ?? '1');
   const { trips, setActiveTripId, applyDemoDelay } = useRailStore();
   const [selectedLegNum, setSelectedLegNum] = useState<number>(legParam || 1);
-  const [stepIdx, setStepIdx] = useState(0);
+  const [stepIdx, setStepIdx] = useState(3);
   const [simBusy, setSimBusy] = useState(false);
   const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>('Locating…');
@@ -215,24 +215,22 @@ export default function IndividualLiveJourneyPage({
               );
             })}
 
-            {envConfig.demoModeDefault && (
-              <div className="pt-gutter-xs border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
-                <button
-                  type="button"
-                  disabled={simBusy}
-                  onClick={handleCycleDemoDelay}
-                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:opacity-90 transition-colors duration-state-change ease-state-change disabled:opacity-60"
-                >
-                  <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                    tune
-                  </span>
-                  <span>{simBusy ? 'Updating…' : 'Demo Delay Controls'}</span>
-                </button>
-                <span className="font-body text-body-sm text-light-outline">
-                  Tap to test risk states
+            <div className="pt-gutter-xs border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={handleCycleDemoDelay}
+                className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:opacity-90 transition-colors duration-state-change ease-state-change disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                  tune
                 </span>
-              </div>
-            )}
+                <span>{simBusy ? 'Updating…' : 'Demo Delay Controls'}</span>
+              </button>
+              <span className="font-body text-body-sm text-light-outline">
+                Tap to test (+1m / +20m / +45m)
+              </span>
+            </div>
           </div>
         </section>
       </main>

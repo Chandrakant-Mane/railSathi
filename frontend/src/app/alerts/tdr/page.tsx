@@ -1,193 +1,146 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { envConfig } from '@/config/envConfig';
 import { APP_ROUTES } from '@/constant/appConstants';
+import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import type { TdrPacket } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
 import { journeyClientService } from '@/services/impl/JourneyClientServiceImpl';
-import { formatTdrRemaining } from '@/util/timeFormatUtil';
-
-type CopiedKey = 'pnr' | 'reason' | 'proof' | null;
 
 export default function FileIrctcTdrPage() {
-  const activeTripId = useRailStore((s) => s.activeTripId);
+  const { trips, activeTripId } = useRailStore();
   const [packet, setPacket] = useState<TdrPacket | null>(null);
-  const [copied, setCopied] = useState<CopiedKey>(null);
+
+  const missedTrip =
+    trips.find(
+      (t) =>
+        Boolean(t.leg2) &&
+        (t.riskLevel === 'MISSED' || t.riskLevel === 'HIGH_RISK'),
+    ) ??
+    trips.find((t) => t.tripId === activeTripId) ??
+    trips[0] ??
+    null;
 
   useEffect(() => {
     void journeyClientService
-      .getTdrPacket(activeTripId ?? undefined)
-      .then((res) => setPacket(res));
-  }, [activeTripId]);
+      .getTdrPacket(missedTrip?.tripId ?? activeTripId ?? undefined)
+      .then((res) => setPacket(res))
+      .catch(() => {});
+  }, [missedTrip?.tripId, activeTripId]);
 
-  const handleCopy = (key: Exclude<CopiedKey, null>, value: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(value).catch(() => {});
-    }
-    setCopied(key);
-    setTimeout(() => setCopied(null), 1400);
-  };
+  const portalUrl = packet?.portalUrl || envConfig.irctcTdrPortalUrl;
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-light-background border-b border-light-outline-variant px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
-        <div className="flex items-center gap-gutter-md">
-          <Link
-            href={APP_ROUTES.ALERTS}
-            aria-label="Go back"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              arrow_back
+      <AppHeader title="TDR Refund Guide" backHref={APP_ROUTES.ALERTS} />
+
+      <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg max-w-3xl mx-auto w-full">
+        {/* Awareness Banner */}
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant border-l-4 border-l-light-primary rounded-2xl p-gutter-lg shadow-sm flex flex-col gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm">
+            <span className="w-9 h-9 rounded-xl bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                info
+              </span>
             </span>
-          </Link>
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            File IRCTC TDR
-          </h1>
-        </div>
-
-        <span
-          role="status"
-          className="self-start inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-amber-container text-light-on-amber-container font-label text-label-sm tabular-nums"
-        >
-          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-            hourglass_empty
-          </span>
-          <span>
-            {packet
-              ? `${formatTdrRemaining(packet.remainingMinutes)} (Before ${packet.deadlineTimeLabel})`
-              : 'Calculating deadline…'}
-          </span>
-        </span>
-      </header>
-
-      <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
-        <section
-          aria-labelledby="quick-copy-heading"
-          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
-        >
-          <h2 id="quick-copy-heading" className="font-title text-title-md text-light-on-surface">
-            Quick-Copy Details
-          </h2>
-
-          {packet && (
-            <div className="flex flex-col gap-gutter-md">
-              <div className="flex items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
-                <div className="flex flex-col gap-gutter-xs min-w-0">
-                  <span className="font-label text-label-sm uppercase tracking-wider text-light-outline">
-                    PNR TO SELECT
-                  </span>
-                  <span className="font-mono text-title-md text-light-on-surface tabular-nums">
-                    {packet.pnr}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Copy PNR ${packet.pnr}`}
-                  onClick={() => handleCopy('pnr', packet.pnr)}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-light-primary-container/60 text-light-primary hover:bg-light-primary-container transition-colors shrink-0"
-                >
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    {copied === 'pnr' ? 'check' : 'content_copy'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
-                <div className="flex flex-col gap-gutter-xs min-w-0">
-                  <span className="font-label text-label-sm uppercase tracking-wider text-light-outline">
-                    REASON TO SELECT
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface">
-                    {packet.reason}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Copy IRCTC reason"
-                  onClick={() => handleCopy('reason', packet.reason)}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-light-primary-container/60 text-light-primary hover:bg-light-primary-container transition-colors shrink-0"
-                >
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    {copied === 'reason' ? 'check' : 'content_copy'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-gutter-md">
-                <div className="flex flex-col gap-gutter-xs min-w-0">
-                  <span className="font-label text-label-sm uppercase tracking-wider text-light-outline">
-                    DELAY PROOF
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface tabular-nums">
-                    {packet.delayProof}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Copy delay proof"
-                  onClick={() => handleCopy('proof', packet.delayProof)}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-md bg-light-primary-container/60 text-light-primary hover:bg-light-primary-container transition-colors shrink-0"
-                >
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                    {copied === 'proof' ? 'check' : 'content_copy'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
+            <h2 className="font-headline text-title-md text-light-on-surface">
+              When Can You File a TDR?
+            </h2>
+          </div>
+          <p className="font-body text-body-sm text-light-on-surface-variant leading-relaxed">
+            A Ticket Deposit Receipt (TDR) lets you claim a refund on IRCTC when your first train is delayed and causes you to miss your connecting train, or when a train is delayed by more than 3 hours and you choose not to travel.
+          </p>
         </section>
 
-        <section
-          aria-labelledby="filing-guide-heading"
-          className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
-        >
-          <h2 id="filing-guide-heading" className="font-title text-title-md text-light-on-surface">
-            3-Step Filing Guide
+        {/* TDR Details */}
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+          <h2 className="font-title text-title-md text-light-on-surface">
+            TDR Details
           </h2>
 
-          <ol className="flex flex-col gap-gutter-md">
-            <li className="flex items-start gap-gutter-md">
-              <span className="w-6 h-6 rounded-full bg-light-primary-container text-light-primary font-label text-label-sm flex items-center justify-center shrink-0 tabular-nums">
-                1
+          <div className="rounded-xl bg-light-surface-container-low border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
+            {missedTrip?.leg2 ? (
+              <>
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Delayed Train
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    {missedTrip.leg1.trainNo} {missedTrip.leg1.trainName}
+                    {missedTrip.leg1.delayMinutes > 0
+                      ? ` (+${missedTrip.leg1.delayMinutes}m)`
+                      : ''}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Missed Connection
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    {missedTrip.leg2.trainNo} ({missedTrip.leg2.fromCode} → {missedTrip.leg2.toCode})
+                  </span>
+                </div>
+              </>
+            ) : null}
+
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                IRCTC Reason
               </span>
-              <span className="font-body text-body-md text-light-on-surface text-pretty">
-                Open IRCTC → My Transactions → File TDR
+              <span className="font-body text-body-sm font-medium text-light-on-surface text-right">
+                {packet?.reason ?? 'Connecting train missed due to late running of train'}
               </span>
-            </li>
-            <li className="flex items-start gap-gutter-md">
-              <span className="w-6 h-6 rounded-full bg-light-primary-container text-light-primary font-label text-label-sm flex items-center justify-center shrink-0 tabular-nums">
-                2
+            </div>
+
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Filing Window
               </span>
-              <span className="font-body text-body-md text-light-on-surface tabular-nums text-pretty">
-                Select PNR {packet?.pnr ?? '—'} &amp; choose the reason above
+              <span className="font-body text-body-sm text-light-on-surface text-right">
+                Within 3 hours of scheduled departure
               </span>
-            </li>
-            <li className="flex items-start gap-gutter-md">
-              <span className="w-6 h-6 rounded-full bg-light-primary-container text-light-primary font-label text-label-sm flex items-center justify-center shrink-0 tabular-nums">
-                3
-              </span>
-              <span className="font-body text-body-md text-light-on-surface tabular-nums text-pretty">
-                Submit before {packet?.deadlineTimeLabel ?? '—'} for 100% refund
-              </span>
-            </li>
+            </div>
+          </div>
+        </section>
+
+        {/* How to Apply */}
+        <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+          <h2 className="font-title text-title-md text-light-on-surface">
+            How to Apply on IRCTC
+          </h2>
+
+          <ol className="flex flex-col gap-gutter-sm">
+            {[
+              'Log in to IRCTC and open My Transactions → File TDR.',
+              'Select your ticket PNR and choose the late/missed connection reason.',
+              'Submit the TDR request within the filing window to initiate your refund.',
+            ].map((step, idx) => (
+              <li key={idx} className="flex items-start gap-gutter-md">
+                <span className="w-6 h-6 rounded-full bg-light-primary-container text-light-primary font-label text-label-sm flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+                  {idx + 1}
+                </span>
+                <span className="font-body text-body-sm text-light-on-surface leading-relaxed">
+                  {step}
+                </span>
+              </li>
+            ))}
           </ol>
         </section>
 
-        {packet && (
-          <section>
-            <a
-              href={packet.portalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change ease-state-change"
-            >
-              <span>Open IRCTC TDR Portal ↗</span>
-            </a>
-          </section>
-        )}
+        {/* Direct IRCTC Link */}
+        <a
+          href={portalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-xl bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-opacity shadow-sm"
+        >
+          <span>Open IRCTC TDR Portal</span>
+          <span className="material-symbols-outlined text-title-sm" aria-hidden="true">
+            open_in_new
+          </span>
+        </a>
       </main>
 
       <BottomTabBar activeTab="notification" />
