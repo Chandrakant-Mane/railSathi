@@ -553,7 +553,12 @@ class TripServiceImpl(ITripService):
         import os
         import httpx
 
-        api_key = os.getenv("RAILRADAR_API_KEY", "").strip()
+        from daily_commute_service.controller import (
+            _resolve_railradar_api_key,
+            evaluate_stops_before_source,
+        )
+
+        api_key = _resolve_railradar_api_key(self._config)
         if not api_key:
             return None, None
         base_url = os.getenv("RAILRADAR_BASE_URL", "https://api.railradar.in").rstrip("/")
@@ -569,7 +574,6 @@ class TripServiceImpl(ITripService):
             data = payload.get("data") if isinstance(payload, dict) else None
             if not isinstance(data, dict):
                 return None, None
-            from daily_commute_service.controller import evaluate_stops_before_source
 
             target_query = f"{dest_station} ({dest_code})" if dest_code else dest_station
             curr_name, _, _, stops_before, _, _, _ = evaluate_stops_before_source(
