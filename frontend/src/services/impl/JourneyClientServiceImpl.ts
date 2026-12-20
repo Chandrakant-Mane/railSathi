@@ -493,8 +493,11 @@ export class JourneyClientServiceImpl implements JourneyClientService {
   public async setDestinationAlarm(
     tripId: string,
     wakeLeadMin: number,
+    alarmMode: 'TIME' | 'STATION' = 'TIME',
+    wakeStopsBefore = 2,
   ): Promise<SleepSession | null> {
     const clamped = Math.min(60, Math.max(5, Math.round(wakeLeadMin)));
+    const clampedStops = Math.min(3, Math.max(1, Math.round(wakeStopsBefore)));
     let destStation: string | undefined;
     let targetLat: number | undefined;
     let targetLon: number | undefined;
@@ -507,12 +510,21 @@ export class JourneyClientServiceImpl implements JourneyClientService {
           destLat: z.number().optional(),
           destLng: z.number().optional(),
           wakeLeadMin: z.number().optional(),
+          alarmMode: z.enum(['TIME', 'STATION']).optional(),
+          wakeStopsBefore: z.number().optional(),
           isAwake: z.boolean().optional(),
         });
         const res = await ApiHttpClient.request(
           ApiEndpoints.TRIP_ALARM(tripId),
           alarmResSchema,
-          { method: 'PATCH', body: { wakeLeadMin: clamped } },
+          {
+            method: 'PATCH',
+            body: {
+              wakeLeadMin: clamped,
+              alarmMode,
+              wakeStopsBefore: clampedStops,
+            },
+          },
         );
         destStation = res.destStation;
         targetLat = res.destLat;
