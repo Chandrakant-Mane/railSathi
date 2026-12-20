@@ -126,7 +126,13 @@ export default function IndividualLiveJourneyPage({
         ? 'bg-light-error-container text-light-on-error-container'
         : 'bg-light-amber-container text-light-on-amber-container';
 
-  const routeHeading = trip.corridorSummary.replace(' • Via ', ' → ');
+  const routeHeading = trip.leg2
+    ? `${trip.leg1.fromStation} → ${trip.leg1.toStation} → ${trip.leg2.toStation}${
+        trip.additionalLegs?.length
+          ? ` → ${trip.additionalLegs.map((l) => l.toStation).join(' → ')}`
+          : ''
+      }`
+    : `${trip.leg1.fromStation} → ${trip.leg1.toStation}`;
 
   return (
     <>
