@@ -212,13 +212,23 @@ class TrainSearchServiceImpl(ITrainSearchService):
 
             run_days = [str(d).upper() for d in (tr.get("runDays") or [])]
             runs_daily = len(run_days) >= 7
+            today_weekday = datetime.now(self.tz).strftime("%a").upper()[:3]
+            scheduled_today = runs_daily or (
+                any(d[:3] == today_weekday for d in run_days) if run_days else False
+            )
             live_type = str(live.get("type") or "SCHEDULED").upper()
             delay_min = int(live.get("delayMinutes") or 0)
 
             if live_type in ("RUNNING", "DEPARTED"):
                 status_msg = f"Delayed by {delay_min}m" if delay_min > 0 else "Running on time"
             elif live_type == "NOT-RUNNING":
-                status_msg = "Not running today"
+                # RailRadar sometimes returns "not-running" for trains that actually run today
+                # (daily locals or express trains whose live GPS feed hasn't started yet).
+                if scheduled_today:
+                    status_msg = "Scheduled"
+                    live_type = "SCHEDULED"
+                else:
+                    status_msg = "Not running today"
             elif live_type == "UPCOMING":
                 status_msg = "Upcoming today"
             else:

@@ -354,21 +354,59 @@ export class JourneyClientServiceImpl implements JourneyClientService {
   }
 
   public async applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey> {
-    if (ApiHttpClient.isBackendConfigured()) {
-      await ApiHttpClient.request(ApiEndpoints.DEMO_OVERRIDES(), JourneySchema, {
+    const existing = await this.getTripById(tripId);
+
+    if (ApiHttpClient.isBackendConfigured() && existing) {
+      await ApiHttpClient.request(ApiEndpoints.DEMO_OVERRIDES(), z.unknown(), {
         method: 'POST',
-        body: { tripId, delayMinutes: simulatedDelayMin },
+        body: { tripId, trainNo: existing.leg1.trainNo, delayMinutes: simulatedDelayMin },
       });
       const evaluated = await ApiHttpClient.request(
         ApiEndpoints.TRIP_EVALUATE(tripId),
         JourneySchema,
-        { method: 'POST' },
+        {
+          method: 'POST',
+          body: {
+            pnr: existing.pnr,
+            walkPace: existing.walkPace,
+            leg1DelayOverrideMin: simulatedDelayMin,
+            leg1: {
+              trainNo: existing.leg1.trainNo,
+              trainName: existing.leg1.trainName,
+              pnr: existing.leg1.pnr,
+              platform: existing.leg1.platform,
+              fromStation: existing.leg1.fromStation,
+              fromCode: existing.leg1.fromCode,
+              toStation: existing.leg1.toStation,
+              toCode: existing.leg1.toCode,
+              scheduledDeparture: existing.leg1.scheduledDeparture,
+              scheduledArrival: existing.leg1.scheduledArrival,
+              delayMinutes: simulatedDelayMin,
+              onboarded: existing.leg1.onboarded,
+            },
+            leg2: existing.leg2
+              ? {
+                  trainNo: existing.leg2.trainNo,
+                  trainName: existing.leg2.trainName,
+                  pnr: existing.leg2.pnr,
+                  platform: existing.leg2.platform,
+                  fromStation: existing.leg2.fromStation,
+                  fromCode: existing.leg2.fromCode,
+                  toStation: existing.leg2.toStation,
+                  toCode: existing.leg2.toCode,
+                  scheduledDeparture: existing.leg2.scheduledDeparture,
+                  scheduledArrival: existing.leg2.scheduledArrival,
+                  delayMinutes: existing.leg2.delayMinutes,
+                  onboarded: existing.leg2.onboarded,
+                }
+              : undefined,
+          },
+        },
       );
       await offlineStoreRepo.saveTrip(evaluated);
       return evaluated;
     }
 
-    const existing = await this.getTripById(tripId);
     if (!existing) {
       throw new ApiClientError('Journey not found', 404, 'TRIP_NOT_FOUND');
     }
@@ -393,6 +431,55 @@ export class JourneyClientServiceImpl implements JourneyClientService {
     };
     await offlineStoreRepo.saveTrip(updated);
     return updated;
+  }
+
+  public async evaluateTripLive(trip: Journey): Promise<Journey> {
+    if (!ApiHttpClient.isBackendConfigured()) {
+      return trip;
+    }
+    const evaluated = await ApiHttpClient.request(
+      ApiEndpoints.TRIP_EVALUATE(trip.tripId),
+      JourneySchema,
+      {
+        method: 'POST',
+        body: {
+          pnr: trip.pnr,
+          walkPace: trip.walkPace,
+          leg1: {
+            trainNo: trip.leg1.trainNo,
+            trainName: trip.leg1.trainName,
+            pnr: trip.leg1.pnr,
+            platform: trip.leg1.platform,
+            fromStation: trip.leg1.fromStation,
+            fromCode: trip.leg1.fromCode,
+            toStation: trip.leg1.toStation,
+            toCode: trip.leg1.toCode,
+            scheduledDeparture: trip.leg1.scheduledDeparture,
+            scheduledArrival: trip.leg1.scheduledArrival,
+            delayMinutes: trip.leg1.delayMinutes,
+            onboarded: trip.leg1.onboarded,
+          },
+          leg2: trip.leg2
+            ? {
+                trainNo: trip.leg2.trainNo,
+                trainName: trip.leg2.trainName,
+                pnr: trip.leg2.pnr,
+                platform: trip.leg2.platform,
+                fromStation: trip.leg2.fromStation,
+                fromCode: trip.leg2.fromCode,
+                toStation: trip.leg2.toStation,
+                toCode: trip.leg2.toCode,
+                scheduledDeparture: trip.leg2.scheduledDeparture,
+                scheduledArrival: trip.leg2.scheduledArrival,
+                delayMinutes: trip.leg2.delayMinutes,
+                onboarded: trip.leg2.onboarded,
+              }
+            : undefined,
+        },
+      },
+    );
+    await offlineStoreRepo.saveTrip(evaluated);
+    return evaluated;
   }
 
   public async getSleepSession(tripId: string): Promise<SleepSession | null> {

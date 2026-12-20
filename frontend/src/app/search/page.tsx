@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import { APP_ROUTES } from '@/constant/appConstants';
@@ -37,28 +39,6 @@ interface TrainResult {
   dataSource: 'RAILRADAR' | 'CACHE';
 }
 
-interface StationBoardItem {
-  trainNo: string;
-  trainName: string;
-  speedBadge: string;
-  platform: string;
-  scheduledTime: string;
-  destinationName: string;
-  originName: string;
-  delayMinutes: number;
-  statusLabel: string;
-}
-
-interface IntermediateStop {
-  sequence: number;
-  code: string;
-  name: string;
-  arrivalTime: string;
-  departureTime: string;
-  platform: string;
-  distanceKm: number;
-}
-
 function toAmPm(hhmm: string): string {
   if (!hhmm || !hhmm.includes(':')) return hhmm;
   const [hStr, mStr] = hhmm.split(':');
@@ -69,15 +49,31 @@ function toAmPm(hhmm: string): string {
   return `${h12}:${mStr} ${period}`;
 }
 
+function hhmmToMinutes(raw: string): number | null {
+  if (!raw || !raw.includes(':')) return null;
+  const match = /(\d{1,2}):(\d{2})/.exec(raw);
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const WEEKDAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const SEARCH_STATE_KEY = 'railsathi_train_search_state';
 
 export default function SearchTrainPage() {
+  const searchParams = useSearchParams();
+  const autoSearchRanRef = useRef(false);
+
   const [category, setCategory] = useState<TrainCategory>('EXPRESS');
   const [fromQuery, setFromQuery] = useState('');
   const [toQuery, setToQuery] = useState('');
   const [fromCode, setFromCode] = useState('');
   const [toCode, setToCode] = useState('');
+  const [cutoffTime, setCutoffTime] = useState<string>('');
+  const [hydrated, setHydrated] = useState(false);
 
   const [fromSuggestions, setFromSuggestions] = useState<StationSuggestion[]>([]);
   const [toSuggestions, setToSuggestions] = useState<StationSuggestion[]>([]);
@@ -92,19 +88,132 @@ export default function SearchTrainPage() {
     toCode: string;
   } | null>(null);
 
-  // Local Station-Indicator state
-  const [boardStation, setBoardStation] = useState('');
-  const [boardSuggestions, setBoardSuggestions] = useState<StationSuggestion[]>([]);
-  const [boardLoading, setBoardLoading] = useState(false);
-  const [boardData, setBoardData] = useState<{
-    stationCode: string;
-    stationName: string;
-    trains: StationBoardItem[];
-  } | null>(null);
+  const runTrainSearch = useCallback(
+    async (srcRaw: string, dstRaw: string, cat: TrainCategory) => {
+      setErrorMsg(null);
+      const src = srcRaw.trim();
+      const dst = dstRaw.trim();
+      if (!src || !dst) {
+        setErrorMsg('Please enter both Source and Destination stations.');
+        return;
+      }
+      if (src.toUpperCase() === dst.toUpperCase()) {
+        setErrorMsg('Source and destination stations cannot be the same.');
+        return;
+      }
+      setSearching(true);
+      try {
+        const res = await fetch(ApiEndpoints.SEARCH_TRAINS(src, dst, cat), {
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setErrorMsg(data?.message || 'Unable to fetch trains.');
+          setResults([]);
+          return;
+        }
+        setResults(data.trains ?? []);
+        setRouteMeta({
+          fromCode: data.fromCode,
+          fromName: data.fromName,
+          toCode: data.toCode,
+          toName: data.toName,
+        });
+      } catch {
+        setErrorMsg('Network error contacting Train Search service.');
+      } finally {
+        setSearching(false);
+      }
+    },
+    [],
+  );
 
-  // Intermediate stops expansion
-  const [expandedTrainNo, setExpandedTrainNo] = useState<string | null>(null);
-  const [stopsMap, setStopsMap] = useState<Record<string, IntermediateStop[]>>({});
+  // Auto-fill and auto-search when redirected from Missed Connection notification
+  useEffect(() => {
+    const qpFrom = (searchParams.get('from') ?? '').trim();
+    const qpTo = (searchParams.get('to') ?? '').trim();
+    const qpFromLabel = (searchParams.get('fromLabel') ?? '').trim();
+    const qpToLabel = (searchParams.get('toLabel') ?? '').trim();
+    const qpCat = searchParams.get('category') === 'LOCAL' ? 'LOCAL' : 'EXPRESS';
+    const qpAfter = (searchParams.get('after') ?? '').trim();
+    const qpAuto = searchParams.get('auto') === '1';
+
+    if (qpFrom && qpTo && !autoSearchRanRef.current) {
+      autoSearchRanRef.current = true;
+      setCategory(qpCat);
+      setFromCode(qpFrom);
+      setToCode(qpTo);
+      setFromQuery(qpFromLabel || qpFrom);
+      setToQuery(qpToLabel || qpTo);
+      if (qpAfter) setCutoffTime(qpAfter);
+      setHydrated(true);
+      if (qpAuto) {
+        void runTrainSearch(qpFrom, qpTo, qpCat);
+      }
+    }
+  }, [searchParams, runTrainSearch]);
+
+  // Restore last search state when returning from View Status (/search/[trainNo])
+  useEffect(() => {
+    if (autoSearchRanRef.current || (searchParams.get('from') && searchParams.get('to'))) {
+      return;
+    }
+    try {
+      const raw = window.sessionStorage.getItem(SEARCH_STATE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved.category === 'EXPRESS' || saved.category === 'LOCAL') {
+          setCategory(saved.category);
+        }
+        if (typeof saved.fromQuery === 'string') setFromQuery(saved.fromQuery);
+        if (typeof saved.toQuery === 'string') setToQuery(saved.toQuery);
+        if (typeof saved.fromCode === 'string') setFromCode(saved.fromCode);
+        if (typeof saved.toCode === 'string') setToCode(saved.toCode);
+        if (typeof saved.cutoffTime === 'string') setCutoffTime(saved.cutoffTime);
+        if (Array.isArray(saved.results)) setResults(saved.results);
+        if (saved.routeMeta) setRouteMeta(saved.routeMeta);
+      }
+    } catch {
+      // Ignore corrupt sessionStorage
+    } finally {
+      setHydrated(true);
+    }
+  }, [searchParams]);
+
+  // Clear saved search state on full browser refresh (beforeunload does not fire on SPA navigation)
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      try {
+        window.sessionStorage.removeItem(SEARCH_STATE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
+  // Persist search state so checking a train's live status and coming back doesn't clear results
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.sessionStorage.setItem(
+        SEARCH_STATE_KEY,
+        JSON.stringify({
+          category,
+          fromQuery,
+          toQuery,
+          fromCode,
+          toCode,
+          cutoffTime,
+          results,
+          routeMeta,
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [hydrated, category, fromQuery, toQuery, fromCode, toCode, cutoffTime, results, routeMeta]);
 
   useEffect(() => {
     const q = fromQuery.trim();
@@ -140,23 +249,6 @@ export default function SearchTrainPage() {
     return () => clearTimeout(t);
   }, [toQuery, toCode, category]);
 
-  useEffect(() => {
-    const q = boardStation.trim();
-    if (q.length < 2) {
-      setBoardSuggestions([]);
-      return;
-    }
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch(ApiEndpoints.SEARCH_STATIONS(q, 'LOCAL'));
-        if (res.ok) setBoardSuggestions(await res.json());
-      } catch {
-        setBoardSuggestions([]);
-      }
-    }, 250);
-    return () => clearTimeout(t);
-  }, [boardStation]);
-
   const handleSwap = () => {
     setFromQuery(toQuery);
     setToQuery(fromQuery);
@@ -168,78 +260,27 @@ export default function SearchTrainPage() {
 
   const handleFindTrains = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
     const src = (fromCode || fromQuery).trim();
     const dst = (toCode || toQuery).trim();
-    if (!src || !dst) {
-      setErrorMsg('Please enter both Source and Destination stations.');
-      return;
-    }
-    if (src.toUpperCase() === dst.toUpperCase()) {
-      setErrorMsg('Source and destination stations cannot be the same.');
-      return;
-    }
-    setSearching(true);
-    try {
-      const res = await fetch(ApiEndpoints.SEARCH_TRAINS(src, dst, category), {
-        cache: 'no-store',
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data?.message || 'Unable to fetch trains.');
-        setResults([]);
-        return;
-      }
-      setResults(data.trains ?? []);
-      setRouteMeta({
-        fromCode: data.fromCode,
-        fromName: data.fromName,
-        toCode: data.toCode,
-        toName: data.toName,
-      });
-    } catch {
-      setErrorMsg('Network error contacting Train Search service.');
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const loadStationBoard = async (stationCodeOrName: string) => {
-    setBoardLoading(true);
-    try {
-      const res = await fetch(ApiEndpoints.SEARCH_STATION_BOARD(stationCodeOrName, 'LOCAL'), {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        setBoardData(await res.json());
-      }
-    } finally {
-      setBoardLoading(false);
-    }
-  };
-
-  const toggleStops = async (trainNo: string) => {
-    if (expandedTrainNo === trainNo) {
-      setExpandedTrainNo(null);
-      return;
-    }
-    setExpandedTrainNo(trainNo);
-    if (!stopsMap[trainNo]) {
-      try {
-        const res = await fetch(ApiEndpoints.SEARCH_TRAIN_STOPS(trainNo));
-        if (res.ok) {
-          const data = await res.json();
-          setStopsMap((prev) => ({ ...prev, [trainNo]: data.stops ?? [] }));
-        }
-      } catch {
-        // Ignore transient error
-      }
-    }
+    await runTrainSearch(src, dst, category);
   };
 
   return (
     <>
-      <AppHeader title="Search Train" backHref={APP_ROUTES.HOME} />
+      <div
+        onClickCapture={(e) => {
+          const anchor = (e.target as HTMLElement | null)?.closest('a[aria-label="Go back"]');
+          if (anchor) {
+            try {
+              window.sessionStorage.removeItem(SEARCH_STATE_KEY);
+            } catch {
+              // ignore
+            }
+          }
+        }}
+      >
+        <AppHeader title="Search Train" backHref={APP_ROUTES.HOME} />
+      </div>
 
       <main className="flex-1 px-page-margin py-gutter-lg pb-28 flex flex-col gap-gutter-lg">
         {/* Category Switcher */}
@@ -253,6 +294,7 @@ export default function SearchTrainPage() {
                 onClick={() => {
                   setCategory(cat);
                   setResults([]);
+                  setRouteMeta(null);
                   setErrorMsg(null);
                 }}
                 className={`py-2.5 rounded-lg font-label text-label-md transition-colors ${
@@ -261,7 +303,7 @@ export default function SearchTrainPage() {
                     : 'text-light-on-surface-variant hover:text-light-on-surface'
                 }`}
               >
-                {cat === 'EXPRESS' ? 'Express Trains' : 'Mumbai Locals'}
+                {cat === 'EXPRESS' ? 'Express' : 'Local'}
               </button>
             );
           })}
@@ -394,220 +436,211 @@ export default function SearchTrainPage() {
         {/* Results */}
         {routeMeta && (
           <section className="flex flex-col gap-gutter-md" aria-label="Train search results">
-            <div className="flex items-center justify-between">
-              <h2 className="font-title text-title-md text-light-on-surface">
-                {routeMeta.fromCode} → {routeMeta.toCode} ({results.length})
-              </h2>
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                {category === 'EXPRESS' ? 'Express' : 'Mumbai Local'}
-              </span>
+            <div className="flex items-center justify-between gap-gutter-sm px-1">
+              <div className="flex items-center gap-gutter-sm min-w-0">
+                <h2 className="font-headline text-title-md text-light-on-surface tracking-tight">
+                  {routeMeta.fromCode}
+                </h2>
+                <span className="material-symbols-outlined text-title-sm text-light-primary" aria-hidden="true">
+                  arrow_forward
+                </span>
+                <h2 className="font-headline text-title-md text-light-on-surface tracking-tight">
+                  {routeMeta.toCode}
+                </h2>
+                <span className="ml-1 px-2 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                  {results.length} {results.length === 1 ? 'train' : 'trains'}
+                </span>
+              </div>
+              <div className="flex items-center gap-gutter-xs flex-wrap shrink-0">
+                {cutoffTime && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm">
+                    Catchable from {toAmPm(cutoffTime)}
+                  </span>
+                )}
+                <span className="px-2.5 py-0.5 rounded-full bg-light-primary-container/50 text-light-primary font-label text-label-sm">
+                  {category === 'EXPRESS' ? 'Express' : 'Local'}
+                </span>
+              </div>
             </div>
 
             {results.length === 0 ? (
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant">
-                No {category.toLowerCase()} trains found on this route today.
+              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-2xl p-gutter-xl text-center flex flex-col items-center gap-gutter-xs">
+                <span className="material-symbols-outlined text-headline-md text-light-outline" aria-hidden="true">
+                  search_off
+                </span>
+                <p className="font-title text-title-sm text-light-on-surface">
+                  No {category.toLowerCase()} trains found
+                </p>
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Try another station pair or switch between Express and Local.
+                </p>
               </div>
             ) : (
-              results.map((tr) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              {results.map((tr) => {
                 const isDelayed = tr.delayMinutes > 0;
                 const isNotRunning = tr.liveStatus === 'NOT-RUNNING';
-                const isExpanded = expandedTrainNo === tr.trainNo;
-                const stops = stopsMap[tr.trainNo] ?? [];
+                const now = new Date();
+                const cutoffMinutes =
+                  hhmmToMinutes(cutoffTime) ?? now.getHours() * 60 + now.getMinutes();
+                const baseDepMinutes = hhmmToMinutes(tr.departureTime);
+                const effectiveDepMinutes =
+                  baseDepMinutes !== null
+                    ? baseDepMinutes + (tr.delayMinutes > 0 ? tr.delayMinutes : 0)
+                    : null;
+                const isPastDeparture =
+                  !isNotRunning &&
+                  effectiveDepMinutes !== null &&
+                  effectiveDepMinutes < cutoffMinutes;
+                const isUnavailable = isNotRunning || isPastDeparture;
+
+                const statusTone = isUnavailable
+                  ? 'bg-light-surface-container-low text-light-on-surface-variant'
+                  : isDelayed
+                    ? 'bg-light-error-container/60 text-light-error'
+                    : tr.liveStatus === 'RUNNING' || tr.liveStatus === 'DEPARTED'
+                      ? 'bg-light-emerald-container text-light-on-emerald-container'
+                      : 'bg-light-primary-container/40 text-light-primary';
+
+                const displayStatus = isPastDeparture ? 'Departed' : tr.statusMessage;
+
+                const badgeLabel =
+                  tr.speedBadge === 'S'
+                    ? 'Slow'
+                    : tr.speedBadge === 'F'
+                      ? 'Fast'
+                      : tr.speedBadge === 'PRM'
+                        ? 'Premium'
+                        : tr.speedBadge === 'VB'
+                          ? 'Vande Bharat'
+                          : tr.speedBadge;
 
                 return (
                   <article
                     key={tr.trainNo}
-                    className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-sm"
+                    className={`rounded-2xl border shadow-sm overflow-hidden flex flex-col transition-colors ${
+                      isUnavailable
+                        ? 'bg-light-surface-container-low/60 border-light-outline-variant/60 opacity-70'
+                        : 'bg-light-surface-container-lowest border-light-outline-variant hover:border-light-primary/60'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded font-mono text-mono-sm font-semibold ${
-                            isNotRunning
-                              ? 'bg-light-surface-container-low text-light-on-surface-variant'
-                              : 'bg-light-primary text-light-on-primary'
-                          }`}
-                        >
-                          {tr.trainNo}
-                        </span>
-                        {tr.speedBadge && (
-                          <span className="px-2 py-0.5 rounded bg-light-amber-container text-light-on-amber-container font-label text-label-sm">
-                            {tr.speedBadge}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-mono-sm text-light-on-surface tabular-nums">
-                        {toAmPm(tr.departureTime)} — {tr.durationLabel} — {toAmPm(tr.arrivalTime)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-title text-title-md text-light-on-surface">
-                        {tr.trainName}
-                      </h3>
-                      {tr.runsDaily ? (
-                        <span className="font-label text-label-sm text-light-primary shrink-0">
-                          Runs Daily
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-1 font-mono text-mono-sm shrink-0">
-                          {WEEKDAYS.map((d, idx) => {
-                            const active = tr.runningDays.includes(d);
-                            return (
-                              <span
-                                key={d}
-                                className={
-                                  active
-                                    ? 'text-light-primary font-semibold underline'
-                                    : 'text-light-on-surface-variant/50'
-                                }
-                              >
-                                {WEEKDAY_LETTERS[idx]}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-light-outline-variant">
-                      <span
-                        className={`font-label text-label-sm ${
-                          isDelayed
-                            ? 'text-light-error'
-                            : isNotRunning
-                              ? 'text-light-on-surface-variant'
-                              : 'text-light-emerald'
-                        }`}
-                      >
-                        {tr.statusMessage}
-                        {tr.platform ? ` • Platform ${tr.platform}` : ''}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => void toggleStops(tr.trainNo)}
-                        className="font-label text-label-sm text-light-primary hover:underline"
-                      >
-                        {isExpanded ? 'Hide Stops' : 'View Stops'}
-                      </button>
-                    </div>
-
-                    {isExpanded && (
-                      <div className="mt-1 pt-2 border-t border-light-outline-variant max-h-44 overflow-y-auto flex flex-col gap-1">
-                        {stops.length === 0 ? (
-                          <span className="font-body text-body-sm text-light-on-surface-variant">
-                            Loading stops…
-                          </span>
-                        ) : (
-                          stops.map((st) => (
-                            <div
-                              key={`${tr.trainNo}-${st.sequence}`}
-                              className="flex items-center justify-between text-body-sm font-body"
+                    <div className="p-gutter-lg flex flex-col gap-gutter-md">
+                      {/* Header: Number + Badge + Name | Running Days */}
+                      <header className="flex items-start justify-between gap-gutter-sm">
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-md font-mono text-[12px] font-semibold tabular-nums ${
+                                isUnavailable
+                                  ? 'bg-light-outline-variant/60 text-light-on-surface-variant'
+                                  : 'bg-light-primary text-light-on-primary'
+                              }`}
                             >
-                              <span className="text-light-on-surface truncate">
-                                {st.name} ({st.code})
-                              </span>
-                              <span className="font-mono text-mono-sm text-light-on-surface-variant shrink-0">
-                                {toAmPm(st.departureTime || st.arrivalTime)}
-                                {st.platform ? ` • PF ${st.platform}` : ''}
-                              </span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </article>
-                );
-              })
-            )}
-          </section>
-        )}
-
-        {/* Mumbai Local Station-Indicator */}
-        {category === 'LOCAL' && (
-          <section className="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-            <h2 className="font-title text-title-md text-light-on-surface">
-              Station-Indicator (Live Local Board)
-            </h2>
-            <div className="relative flex gap-2">
-              <input
-                type="text"
-                value={boardStation}
-                onChange={(e) => setBoardStation(e.target.value)}
-                placeholder="Enter station e.g. Ghatkopar (GC)"
-                className="flex-1 px-3 py-2 rounded-lg border border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface"
-              />
-              <button
-                type="button"
-                onClick={() => boardStation.trim() && void loadStationBoard(boardStation.trim())}
-                disabled={boardLoading}
-                className="px-4 py-2 rounded-lg bg-light-primary text-light-on-primary font-label text-label-md"
-              >
-                {boardLoading ? 'Loading…' : 'Check'}
-              </button>
-              {boardSuggestions.length > 0 && (
-                <ul className="absolute z-20 left-0 right-20 top-11 max-h-40 overflow-y-auto rounded-lg border border-light-outline-variant bg-light-surface-container-lowest shadow-md">
-                  {boardSuggestions.map((s) => (
-                    <li key={s.code}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBoardStation(`${s.name} (${s.code})`);
-                          setBoardSuggestions([]);
-                          void loadStationBoard(s.code);
-                        }}
-                        className="w-full text-left px-3 py-2 hover:bg-light-surface-container-low flex justify-between"
-                      >
-                        <span className="font-body text-body-sm">{s.name}</span>
-                        <span className="font-mono text-mono-sm text-light-primary">{s.code}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            {boardData && (
-              <div className="flex flex-col divide-y divide-light-outline-variant">
-                {boardData.trains.length === 0 ? (
-                  <p className="py-3 font-body text-body-sm text-light-on-surface-variant">
-                    No live local trains found at {boardData.stationName}.
-                  </p>
-                ) : (
-                  boardData.trains.map((item) => (
-                    <div
-                      key={`${item.trainNo}-${item.scheduledTime}`}
-                      className="py-2.5 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="px-2 py-1 rounded bg-light-surface-container-low font-mono text-mono-sm text-light-on-surface shrink-0">
-                          {item.platform ? `PF ${item.platform}` : 'PF —'}
-                        </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-title text-title-sm text-light-on-surface truncate">
-                            {toAmPm(item.scheduledTime)} • {item.destinationName}{' '}
-                            {item.speedBadge && (
-                              <span className="ml-1 px-1.5 py-0.5 rounded bg-light-amber-container text-light-on-amber-container text-label-sm">
-                                {item.speedBadge}
+                              {tr.trainNo}
+                            </span>
+                            {badgeLabel && (
+                              <span className="px-2 py-0.5 rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant font-label text-[11px] font-medium">
+                                {badgeLabel}
                               </span>
                             )}
+                          </div>
+                          <h3
+                            className={`font-headline text-title-md leading-snug break-words ${
+                              isUnavailable ? 'text-light-on-surface-variant' : 'text-light-on-surface'
+                            }`}
+                          >
+                            {tr.trainName}
+                          </h3>
+                        </div>
+
+                        <div className="shrink-0 text-right pt-0.5">
+                          {tr.runsDaily ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary-container/40 text-light-primary font-label text-[11px] font-medium">
+                              Daily
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-0.5" aria-label="Running days">
+                              {WEEKDAYS.map((d, idx) => {
+                                const active = tr.runningDays.includes(d);
+                                return (
+                                  <span
+                                    key={d}
+                                    className={`w-4 h-4 rounded-full inline-flex items-center justify-center font-mono text-[10px] ${
+                                      active
+                                        ? 'bg-light-primary text-light-on-primary font-semibold'
+                                        : 'bg-light-surface-container-low text-light-outline'
+                                    }`}
+                                  >
+                                    {WEEKDAY_LETTERS[idx]}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </header>
+
+                      {/* Route & Time Strip */}
+                      <div className="rounded-xl bg-light-surface-container-low border border-light-outline-variant/50 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-mono text-mono-md font-semibold text-light-on-surface tabular-nums whitespace-nowrap">
+                            {toAmPm(tr.departureTime)}
                           </span>
-                          <span className="font-body text-body-sm text-light-on-surface-variant truncate">
-                            {item.trainNo}: From {item.originName}
+                          <span className="font-mono text-[11px] text-light-on-surface-variant truncate">
+                            {tr.fromCode}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 flex flex-col items-center gap-1 px-2 min-w-[70px]">
+                          <span className="font-label text-[11px] text-light-on-surface-variant whitespace-nowrap tabular-nums">
+                            {tr.durationLabel}
+                          </span>
+                          <span className="w-full border-t border-light-outline-variant" aria-hidden="true" />
+                        </div>
+
+                        <div className="flex flex-col items-end min-w-0">
+                          <span className="font-mono text-mono-md font-semibold text-light-on-surface tabular-nums whitespace-nowrap">
+                            {toAmPm(tr.arrivalTime)}
+                          </span>
+                          <span className="font-mono text-[11px] text-light-on-surface-variant truncate">
+                            {tr.toCode}
                           </span>
                         </div>
                       </div>
-                      <span
-                        className={`font-label text-label-sm shrink-0 ${
-                          item.delayMinutes > 0 ? 'text-light-error' : 'text-light-emerald'
-                        }`}
-                      >
-                        {item.statusLabel}
-                      </span>
                     </div>
-                  ))
-                )}
+
+                    {/* Footer: Status Pill + Platform | View Status Button */}
+                    <footer className="px-gutter-lg py-gutter-sm bg-light-surface-container-low/50 border-t border-light-outline-variant/70 flex items-center justify-between gap-gutter-sm">
+                      <div className="flex items-center gap-gutter-xs flex-wrap min-w-0">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full font-label text-[11px] font-medium ${statusTone}`}
+                        >
+                          {displayStatus}
+                        </span>
+                        {tr.platform && (
+                          <span className="px-2 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-[11px] text-light-on-surface-variant shrink-0">
+                            PF {tr.platform}
+                          </span>
+                        )}
+                      </div>
+
+                      <Link
+                        href={`${APP_ROUTES.SEARCH_TRAIN_DETAIL(tr.trainNo)}?name=${encodeURIComponent(
+                          tr.trainName,
+                        )}&from=${encodeURIComponent(`${tr.fromName} (${tr.fromCode})`)}&to=${encodeURIComponent(
+                          `${tr.toName} (${tr.toCode})`,
+                        )}`}
+                        className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-primary hover:bg-light-primary-container/30 transition-colors shrink-0 whitespace-nowrap"
+                      >
+                        <span>View Status</span>
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          chevron_right
+                        </span>
+                      </Link>
+                    </footer>
+                  </article>
+                );
+              })}
               </div>
             )}
           </section>

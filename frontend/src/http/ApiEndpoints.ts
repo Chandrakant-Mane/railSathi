@@ -25,6 +25,8 @@ export const ApiEndpoints = {
         to ? `?to=${encodeURIComponent(to)}` : ''
       }`,
     ),
+  TRAIN_SCHEDULE: (trainNo: string) =>
+    buildUrl(`/api/v1/rail/trains/${encodeURIComponent(trainNo)}/schedule`),
   SEARCH_STATIONS: (q: string, category: 'EXPRESS' | 'LOCAL' = 'EXPRESS') =>
     buildUrl(`/api/v1/search/stations?q=${encodeURIComponent(q)}&category=${category}`),
   SEARCH_TRAINS: (from: string, to: string, category: 'EXPRESS' | 'LOCAL', date?: string) =>

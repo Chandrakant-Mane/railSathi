@@ -95,6 +95,65 @@ export const useRailStore = create<RailState>((set, get) => ({
     if (!trip) return;
     const geom = await journeyClientService.getRouteGeometry(trip.leg1.trainNo);
     set({ activeTripId: trip.tripId, activeGeometry: geom });
+    if (trip.leg2) {
+      try {
+        const evaluated = await journeyClientService.evaluateTripLive(trip);
+        const currentTrips = get().trips;
+        const nextTrips = currentTrips.some((t) => t.tripId === trip.tripId)
+          ? currentTrips.map((t) => (t.tripId === trip.tripId ? evaluated : t))
+          : [evaluated, ...currentTrips];
+        const currentNotif = get().notifications;
+        if (
+          evaluated.leg2 &&
+          (evaluated.riskLevel === 'MISSED' || evaluated.riskLevel === 'HIGH_RISK')
+        ) {
+          const alertId = `missed-${evaluated.tripId}-${evaluated.liveDelayMinutes}`;
+          const existingEarlier = currentNotif?.earlierUpdates ?? [];
+          const alreadyHas = existingEarlier.some((a) => a.alertId === alertId);
+          const nextEarlier = alreadyHas
+            ? existingEarlier
+            : [
+                {
+                  alertId,
+                  timeLabel: 'Just now',
+                  title:
+                    evaluated.riskLevel === 'MISSED'
+                      ? `Missed ${evaluated.leg2.trainNo} ${evaluated.leg2.trainName}`
+                      : `High Risk: ${evaluated.leg2.trainNo} ${evaluated.leg2.trainName}`,
+                  description: `Leg 1 (${evaluated.leg1.trainNo}) delayed by ${evaluated.liveDelayMinutes}m. Check available trains from ${evaluated.leg2.fromStation} to ${evaluated.leg2.toStation}.`,
+                  tone: 'error' as const,
+                  read: false,
+                },
+                ...existingEarlier,
+              ];
+          set({
+            trips: nextTrips,
+            notifications: {
+              updatedAgoLabel: 'Live',
+              unreadCount: nextEarlier.filter((a) => !a.read).length,
+              featuredCriticalAlert: {
+                alertId,
+                tripId: evaluated.tripId,
+                badgeLabel:
+                  evaluated.riskLevel === 'MISSED' ? 'Connection Missed' : 'High Risk Connection',
+                headline: `You may miss ${evaluated.leg2.trainNo} ${evaluated.leg2.trainName}`,
+                leg1Label: `Leg 1: ${evaluated.leg1.trainNo} ${evaluated.leg1.trainName}`,
+                leg1Value: `+${evaluated.liveDelayMinutes}m late`,
+                leg2Label: `Leg 2: ${evaluated.leg2.fromStation} → ${evaluated.leg2.toStation}`,
+                leg2Value: `Dep ${evaluated.leg2.scheduledDeparture}`,
+                pnr: evaluated.leg2.pnr || evaluated.pnr || 'N/A',
+                platform: evaluated.leg2.platform || 'TBD',
+              },
+              earlierUpdates: nextEarlier,
+            },
+          });
+        } else {
+          set({ trips: nextTrips });
+        }
+      } catch {
+        // Keep saved trip data if live evaluation fails
+      }
+    }
   },
 
   setDraftTicket: (ticket) => {
@@ -131,8 +190,64 @@ export const useRailStore = create<RailState>((set, get) => ({
 
   applyDemoDelay: async (tripId, delayMin) => {
     const updated = await journeyClientService.applyDemoDelay(tripId, delayMin);
-    const trips = await journeyClientService.getTrips();
-    set({ trips });
+    const currentTrips = get().trips;
+    const nextTrips = currentTrips.some((t) => t.tripId === tripId)
+      ? currentTrips.map((t) => (t.tripId === tripId ? updated : t))
+      : [updated, ...currentTrips];
+
+    const currentNotif = get().notifications;
+    if (
+      updated.leg2 &&
+      (updated.riskLevel === 'MISSED' || updated.riskLevel === 'HIGH_RISK')
+    ) {
+      const alertId = `missed-${updated.tripId}-${updated.liveDelayMinutes}`;
+      const existingEarlier = currentNotif?.earlierUpdates ?? [];
+      const alreadyHas = existingEarlier.some((a) => a.alertId === alertId);
+      const nextEarlier = alreadyHas
+        ? existingEarlier
+        : [
+            {
+              alertId,
+              timeLabel: 'Just now',
+              title:
+                updated.riskLevel === 'MISSED'
+                  ? `Missed ${updated.leg2.trainNo} ${updated.leg2.trainName}`
+                  : `High Risk: ${updated.leg2.trainNo} ${updated.leg2.trainName}`,
+              description: `Leg 1 (${updated.leg1.trainNo}) delayed by ${updated.liveDelayMinutes}m. Check available trains from ${updated.leg2.fromStation} to ${updated.leg2.toStation}.`,
+              tone: 'error' as const,
+              read: false,
+            },
+            ...existingEarlier,
+          ];
+      set({
+        trips: nextTrips,
+        notifications: {
+          updatedAgoLabel: 'Just now',
+          unreadCount: nextEarlier.filter((a) => !a.read).length,
+          featuredCriticalAlert: {
+            alertId,
+            tripId: updated.tripId,
+            badgeLabel:
+              updated.riskLevel === 'MISSED' ? 'Connection Missed' : 'High Risk Connection',
+            headline: `You may miss ${updated.leg2.trainNo} ${updated.leg2.trainName}`,
+            leg1Label: `Leg 1: ${updated.leg1.trainNo} ${updated.leg1.trainName}`,
+            leg1Value: `+${updated.liveDelayMinutes}m late`,
+            leg2Label: `Leg 2: ${updated.leg2.fromStation} → ${updated.leg2.toStation}`,
+            leg2Value: `Dep ${updated.leg2.scheduledDeparture}`,
+            pnr: updated.leg2.pnr || updated.pnr || 'N/A',
+            platform: updated.leg2.platform || 'TBD',
+          },
+          earlierUpdates: nextEarlier,
+        },
+      });
+    } else {
+      set({
+        trips: nextTrips,
+        notifications: currentNotif
+          ? { ...currentNotif, featuredCriticalAlert: null }
+          : currentNotif,
+      });
+    }
     return updated;
   },
 

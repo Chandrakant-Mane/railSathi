@@ -219,6 +219,8 @@ Resources:
           DYNAMODB_COMMUTE_TRAINS_TABLE: !Ref CommuteTrainsTable
           DYNAMODB_RAIL_CACHE_TABLE: !Ref RailCacheTable
           CACHE_BACKEND: dynamodb
+          DYNAMODB_SEARCH_CACHE_TABLE: !Ref RailCacheTable
+          SEARCH_CACHE_BACKEND: dynamodb
           RAILRADAR_API_KEY_PARAM: !Ref RailRadarApiKeyParam
           SNS_TOPIC_ARN: !Ref PassReminderTopic
           EVENTBRIDGE_ROLE_ARN: !GetAtt EventBridgeSchedulerRole.Arn
@@ -472,6 +474,14 @@ Resources:
             Method: GET
             Auth:
               Authorizer: NONE
+        RailTrainSchedule:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/rail/trains/{trainNo}/schedule
+            Method: GET
+            Auth:
+              Authorizer: NONE
         RailTrainsBetween:
           Type: HttpApi
           Properties:
@@ -506,6 +516,46 @@ Resources:
             ApiId: !Ref RailSathiHttpApi
             Path: /api/v1/trips/{tripId}/evaluate
             Method: POST
+        SearchHealth:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/search/health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        SearchStations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/search/stations
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        SearchTrains:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/search/trains
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        SearchStationBoard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/search/stations/{station}/board
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        SearchTrainStops:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RailSathiHttpApi
+            Path: /api/v1/search/trains/{trainNo}/stops
+            Method: GET
+            Auth:
+              Authorizer: NONE
 
 Outputs:
   ApiEndpoint:

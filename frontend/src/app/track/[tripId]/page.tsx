@@ -23,7 +23,8 @@ export default function IndividualLiveJourneyPage({
   const { tripId } = use(params);
   const searchParams = useSearchParams();
   const legParam = Number(searchParams.get('leg') ?? '1');
-  const { trips, activeGeometry, setActiveTripId, applyDemoDelay } = useRailStore();
+  const { trips, setActiveTripId, applyDemoDelay } = useRailStore();
+  const [selectedLegNum, setSelectedLegNum] = useState<number>(legParam || 1);
   const [stepIdx, setStepIdx] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
   const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
@@ -35,7 +36,7 @@ export default function IndividualLiveJourneyPage({
   const allLegs = trip
     ? [trip.leg1, ...(trip.leg2 ? [trip.leg2] : []), ...(trip.additionalLegs ?? [])]
     : [];
-  const selectedLeg = allLegs.find((l) => l.legNumber === legParam) ?? trip?.leg1 ?? null;
+  const selectedLeg = allLegs.find((l) => l.legNumber === selectedLegNum) ?? trip?.leg1 ?? null;
 
   const loadSelectedLegData = async () => {
     if (!selectedLeg || !envConfig.apiBaseUrl) return;
@@ -142,15 +143,13 @@ export default function IndividualLiveJourneyPage({
           <div className="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between gap-gutter-sm">
               <span className="font-label text-label-md text-light-on-surface-variant">
-                Live Map • {gpsStatus}
+                Live Train Status {selectedLeg ? `• Leg ${selectedLeg.legNumber} (${selectedLeg.trainNo})` : ''}
               </span>
-              <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                {liveGps
-                  ? `${liveGps[0].toFixed(4)}, ${liveGps[1].toFixed(4)}`
-                  : trip.leg1.remainingKm != null
-                    ? `${trip.leg1.remainingKm} km to ${trip.transferStation}`
-                    : trip.transferStation}
-              </span>
+              {selectedLeg?.remainingKm != null && selectedLeg.remainingKm > 0 && (
+                <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                  {selectedLeg.remainingKm} km to {selectedLeg.toStation}
+                </span>
+              )}
             </div>
 
             <WhereIsMyTrainTimeline
@@ -162,41 +161,59 @@ export default function IndividualLiveJourneyPage({
         </section>
 
         <section className="md:col-span-5 flex flex-col gap-gutter-md">
-          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between gap-gutter-sm">
               <h2 className="font-title text-title-md text-light-on-surface">
                 Connection Timeline
               </h2>
+              <span
+                role="status"
+                className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-sm ${badgeStyle}`}
+              >
+                {trip.riskLabel}
+              </span>
             </div>
 
-            <div className="flex flex-col gap-gutter-xs bg-light-surface-container-low rounded-md p-gutter-md">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span className="font-title text-title-md text-light-on-surface">
-                  Leg {trip.leg1.legNumber}: {trip.leg1.trainNo} {trip.leg1.trainName}
-                  {trip.leg1.onboarded ? ' (Onboarded)' : ''}
-                </span>
-              </div>
-              <p className="font-mono text-mono-sm text-light-amber tabular-nums">
-                ETA {trip.leg1.estimatedTime} ({trip.leg1.statusLabel})
-                {trip.leg1.remainingKm != null && trip.leg1.remainingKm > 0
-                  ? ` • ${trip.leg1.remainingKm} km left`
-                  : ''}
-              </p>
-            </div>
-
-            {trip.leg2 && (
-              <div className="flex flex-col gap-gutter-xs bg-light-surface-container-low rounded-md p-gutter-md">
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-title text-title-md text-light-on-surface">
-                    Leg {trip.leg2.legNumber}: {trip.leg2.trainNo} {trip.leg2.trainName}
-                  </span>
-                </div>
-                <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                  Departs {trip.leg2.scheduledDeparture} (Platform {trip.leg2.platform || 'TBD'}) •
-                  Transfer buffer: {trip.transferBufferMin}m
-                </p>
-              </div>
-            )}
+            {allLegs.map((leg) => {
+              const isSelected = selectedLeg?.legNumber === leg.legNumber;
+              return (
+                <button
+                  key={leg.legNumber}
+                  type="button"
+                  onClick={() => setSelectedLegNum(leg.legNumber)}
+                  className={`w-full text-left flex flex-col gap-gutter-xs rounded-xl p-gutter-md border transition-colors ${
+                    isSelected
+                      ? 'bg-light-primary-container/30 border-light-primary ring-1 ring-light-primary/30'
+                      : 'bg-light-surface-container-low border-transparent hover:border-light-outline-variant'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <span className="font-title text-title-md text-light-on-surface">
+                      Leg {leg.legNumber}: {leg.trainNo} {leg.trainName}
+                      {leg.onboarded ? ' (Onboarded)' : ''}
+                    </span>
+                    <span className="font-label text-[11px] text-light-primary shrink-0">
+                      {isSelected ? 'Tracking' : 'Tap to track'}
+                    </span>
+                  </div>
+                  <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                    {leg.legNumber === 1 ? (
+                      <>
+                        ETA {leg.estimatedTime} ({leg.statusLabel})
+                        {leg.remainingKm != null && leg.remainingKm > 0
+                          ? ` • ${leg.remainingKm} km left`
+                          : ''}
+                      </>
+                    ) : (
+                      <>
+                        Departs {leg.scheduledDeparture} (Platform {leg.platform || 'TBD'}) •
+                        Transfer buffer: {trip.transferBufferMin}m
+                      </>
+                    )}
+                  </p>
+                </button>
+              );
+            })}
 
             {envConfig.demoModeDefault && (
               <div className="pt-gutter-xs border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">

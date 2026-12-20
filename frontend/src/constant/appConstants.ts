@@ -1,6 +1,7 @@
 export const APP_ROUTES = {
   HOME: '/',
   SEARCH: '/search',
+  SEARCH_TRAIN_DETAIL: (trainNo: string) => `/search/${encodeURIComponent(trainNo)}`,
   SCAN: '/scan',
   SCAN_REVIEW: '/scan/review',
   TRACK: '/track',

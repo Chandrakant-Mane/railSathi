@@ -26,6 +26,7 @@ export interface JourneyClientService {
   deleteTrip(tripId: string): Promise<Journey[]>;
   deleteTripLeg(tripId: string, legNumber: number): Promise<Journey[]>;
   applyDemoDelay(tripId: string, simulatedDelayMin: number): Promise<Journey>;
+  evaluateTripLive(trip: Journey): Promise<Journey>;
 
   getSleepSession(tripId: string): Promise<SleepSession | null>;
   setDestinationAlarm(tripId: string, wakeLeadMin: number): Promise<SleepSession | null>;

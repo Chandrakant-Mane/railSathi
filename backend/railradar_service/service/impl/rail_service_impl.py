@@ -594,6 +594,45 @@ class RailServiceImpl(IRailService):
         cur_code = live.currentStationCode.upper()
         next_code = live.nextStationCode.upper()
 
+        # Fetch real per-station live route (actual times, platforms, passed/current flags)
+        # cached briefly with cache_ttl_seconds so View Status shows genuine live updates.
+        live_stops_by_code: dict[str, dict[str, Any]] = {}
+        live_route_key = f"LIVE_RAW_ROUTE:{train_clean}"
+        cached_live_route = self.cache.get(live_route_key)
+        live_route_list: list[dict[str, Any]] = []
+        if cached_live_route:
+            live_route_list = cached_live_route.payload.get("route") or []
+        else:
+            try:
+                raw_live = await self.client.get_live_train(train_clean)
+                live_data = raw_live.get("data") or {}
+                live_route_list = live_data.get("route") or []
+                if live_route_list:
+                    self._put_cache(
+                        live_route_key,
+                        "LIVE_RAW_ROUTE",
+                        {"route": live_route_list},
+                        self.config.cache_ttl_seconds,
+                    )
+            except Exception:
+                live_route_list = []
+
+        for lr_item in live_route_list:
+            if not isinstance(lr_item, dict):
+                continue
+            code_key = str(lr_item.get("stationCode") or "").strip().upper()
+            if code_key:
+                live_stops_by_code[code_key] = lr_item
+
+        def _iso_to_hhmm(raw_val: Any) -> str:
+            text = str(raw_val or "").strip()
+            if not text:
+                return ""
+            if "T" in text:
+                time_part = text.split("T", 1)[1]
+                return time_part[:5]
+            return text[:5] if ":" in text else ""
+
         cur_idx = next(
             (
                 i
@@ -620,21 +659,45 @@ class RailServiceImpl(IRailService):
         stops: list[ScheduleStopResponse] = []
         for idx, item in enumerate(raw_route):
             st = item.get("station") or {}
-            sched_arr = str(item.get("arrival") or "")
-            sched_dep = str(item.get("departure") or "")
+            st_code = str(st.get("code", ""))
+            lr = live_stops_by_code.get(st_code.upper()) or {}
+
+            sched_arr = str(item.get("arrival") or _iso_to_hhmm(lr.get("scheduledArrival")) or "")
+            sched_dep = str(item.get("departure") or _iso_to_hhmm(lr.get("scheduledDeparture")) or "")
+            live_actual_arr = _iso_to_hhmm(lr.get("actualArrival"))
+            live_actual_dep = _iso_to_hhmm(lr.get("actualDeparture"))
+            stop_delay = lr.get("delayArrival")
+            if stop_delay is None:
+                stop_delay = lr.get("delayDeparture")
+            effective_arr_delay = int(stop_delay) if isinstance(stop_delay, (int, float)) else delay_min
+            dep_delay = lr.get("delayDeparture")
+            effective_dep_delay = int(dep_delay) if isinstance(dep_delay, (int, float)) else delay_min
+
+            lr_status = str(lr.get("status") or "").strip().lower()
+            is_cur = (idx == cur_idx) or (lr_status == "at-station")
+            is_passed = (
+                lr_status in ("departed", "passed", "completed")
+                if lr_status
+                else (cur_idx >= 0 and idx < cur_idx)
+            )
+            if is_cur:
+                is_passed = False
+
             stops.append(
                 ScheduleStopResponse(
-                    code=str(st.get("code", "")),
+                    code=st_code,
                     name=str(st.get("name", "")),
-                    distanceKm=float(item.get("distance") or 0.0),
-                    platform=str(item.get("platform") or ""),
+                    distanceKm=float(item.get("distance") or lr.get("distance") or 0.0),
+                    platform=str(lr.get("platform") or item.get("platform") or ""),
                     scheduledArrival=sched_arr,
-                    actualArrival=self._shift_hhmm(sched_arr, delay_min) if sched_arr else "",
+                    actualArrival=live_actual_arr
+                    or (self._shift_hhmm(sched_arr, effective_arr_delay) if sched_arr else ""),
                     scheduledDeparture=sched_dep,
-                    actualDeparture=self._shift_hhmm(sched_dep, delay_min) if sched_dep else "",
+                    actualDeparture=live_actual_dep
+                    or (self._shift_hhmm(sched_dep, effective_dep_delay) if sched_dep else ""),
                     day=int(item.get("arrivalDay") or item.get("departureDay") or 1),
-                    isCurrent=(idx == cur_idx),
-                    isPassed=(cur_idx >= 0 and idx < cur_idx),
+                    isCurrent=is_cur,
+                    isPassed=is_passed,
                 )
             )
 
