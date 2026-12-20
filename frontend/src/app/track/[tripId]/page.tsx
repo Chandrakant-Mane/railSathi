@@ -134,15 +134,66 @@ export default function IndividualLiveJourneyPage({
       }`
     : `${trip.leg1.fromStation} → ${trip.leg1.toStation}`;
 
+  const delayMins = Math.max(trip.liveDelayMinutes ?? 0, trip.leg1.delayMinutes ?? 0);
+  const showConnectionBanner =
+    Boolean(trip.leg2) &&
+    (trip.riskLevel === 'MISSED' || trip.riskLevel === 'HIGH_RISK' || delayMins >= 1);
+  const isMissedOrCritical = trip.riskLevel === 'MISSED' || trip.riskLevel === 'HIGH_RISK';
+
   return (
     <>
       <AppHeader title="Live Tracking" backHref={APP_ROUTES.TRACK} />
 
       <main className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-gutter-lg px-page-margin py-gutter-lg pb-28">
-        <div className="md:col-span-12">
+        <div className="md:col-span-12 flex flex-col gap-gutter-sm">
           <h2 className="font-headline text-title-md text-light-on-surface">
             {routeHeading}
           </h2>
+
+          {showConnectionBanner && trip.leg2 && (
+            <div
+              role="status"
+              className={`rounded-xl p-gutter-md border border-l-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-sm ${
+                isMissedOrCritical
+                  ? 'bg-light-error-container/35 border-light-error/40 border-l-light-error'
+                  : 'bg-light-amber-container/35 border-light-amber/40 border-l-light-amber'
+              }`}
+            >
+              <div className="flex flex-col gap-gutter-xs">
+                <div className="flex items-center gap-gutter-xs flex-wrap">
+                  <span
+                    className={`inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-[11px] ${
+                      isMissedOrCritical
+                        ? 'bg-light-error-container text-light-on-error-container'
+                        : 'bg-light-amber-container text-light-on-amber-container'
+                    }`}
+                  >
+                    {trip.riskLevel === 'MISSED'
+                      ? 'Connection Missed'
+                      : trip.riskLevel === 'HIGH_RISK'
+                        ? 'High Risk Connection'
+                        : `Leg 1 Delayed (+${delayMins}m)`}
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                    Buffer: {trip.transferBufferMin}m
+                  </span>
+                </div>
+                <p className="font-body text-body-sm text-light-on-surface">
+                  {trip.riskLevel === 'MISSED'
+                    ? `Missed ${trip.leg2.trainNo} ${trip.leg2.trainName} (${trip.leg2.scheduledDeparture}) because Leg 1 (${trip.leg1.trainNo}) is +${delayMins}m late.`
+                    : trip.riskLevel === 'HIGH_RISK'
+                      ? `At risk of missing ${trip.leg2.trainNo} ${trip.leg2.trainName} (${trip.leg2.scheduledDeparture}) because Leg 1 (${trip.leg1.trainNo}) is +${delayMins}m late.`
+                      : `Leg 1 (${trip.leg1.trainNo}) is +${delayMins}m late before ${trip.leg2.trainNo} ${trip.leg2.trainName} (${trip.leg2.scheduledDeparture}).`}
+                </p>
+              </div>
+              <Link
+                href={APP_ROUTES.ALERTS}
+                className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-lg bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-95 shrink-0 whitespace-nowrap"
+              >
+                <span>View Alert & Next Trains</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         <section className="md:col-span-7">
@@ -151,11 +202,18 @@ export default function IndividualLiveJourneyPage({
               <span className="font-label text-label-md text-light-on-surface-variant">
                 Live Train Status {selectedLeg ? `• Leg ${selectedLeg.legNumber} (${selectedLeg.trainNo})` : ''}
               </span>
-              {selectedLeg?.remainingKm != null && selectedLeg.remainingKm > 0 && (
-                <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                  {selectedLeg.remainingKm} km to {selectedLeg.toStation}
-                </span>
-              )}
+              <div className="flex items-center gap-gutter-xs">
+                {selectedLeg && selectedLeg.delayMinutes > 0 && (
+                  <span className="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-mono text-[11px] tabular-nums">
+                    +{selectedLeg.delayMinutes}m late
+                  </span>
+                )}
+                {selectedLeg?.remainingKm != null && selectedLeg.remainingKm > 0 && (
+                  <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                    {selectedLeg.remainingKm} km to {selectedLeg.toStation}
+                  </span>
+                )}
+              </div>
             </div>
 
             <WhereIsMyTrainTimeline
