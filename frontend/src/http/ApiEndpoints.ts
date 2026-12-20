@@ -25,6 +25,18 @@ export const ApiEndpoints = {
         to ? `?to=${encodeURIComponent(to)}` : ''
       }`,
     ),
+  SEARCH_STATIONS: (q: string, category: 'EXPRESS' | 'LOCAL' = 'EXPRESS') =>
+    buildUrl(`/api/v1/search/stations?q=${encodeURIComponent(q)}&category=${category}`),
+  SEARCH_TRAINS: (from: string, to: string, category: 'EXPRESS' | 'LOCAL', date?: string) =>
+    buildUrl(
+      `/api/v1/search/trains?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&category=${category}${
+        date ? `&date=${encodeURIComponent(date)}` : ''
+      }`,
+    ),
+  SEARCH_STATION_BOARD: (station: string, category: 'LOCAL' | 'ALL' = 'LOCAL') =>
+    buildUrl(`/api/v1/search/stations/${encodeURIComponent(station)}/board?category=${category}`),
+  SEARCH_TRAIN_STOPS: (trainNo: string) =>
+    buildUrl(`/api/v1/search/trains/${encodeURIComponent(trainNo)}/stops`),
   TRAINS_BETWEEN: (from: string, to: string, afterEpoch: number, filter = 'ALL') =>
     buildUrl(
       `/api/v1/rail/trains/between?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&afterEpoch=${afterEpoch}&filter=${encodeURIComponent(filter)}`,

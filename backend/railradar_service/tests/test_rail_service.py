@@ -148,6 +148,9 @@ class _StubRailRadarClient(IRailRadarClient):
         }
         return {"success": True, "data": mapping.get(q, [])}
 
+    async def get_train_schedule(self, train_no: str) -> dict[str, Any]:
+        return {"success": True, "data": {"train": {"name": f"Express {train_no}"}, "route": []}}
+
     async def get_pnr_status(self, pnr: str) -> dict[str, Any]:
         return {
             "success": True,

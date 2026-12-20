@@ -21,7 +21,8 @@ export function BottomTabBar({ activeTab }: BottomTabBarProps) {
       ? 'track'
       : pathname.startsWith(APP_ROUTES.SCAN)
         ? 'camera'
-        : pathname.startsWith(APP_ROUTES.NEXT_TRAINS) ||
+        : pathname.startsWith(APP_ROUTES.SEARCH) ||
+            pathname.startsWith(APP_ROUTES.NEXT_TRAINS) ||
             pathname.startsWith(APP_ROUTES.PASSES) ||
             pathname.startsWith(APP_ROUTES.COMMUTE)
           ? 'availability'
@@ -103,7 +104,7 @@ export function BottomTabBar({ activeTab }: BottomTabBarProps) {
       </Link>
 
       <Link
-        href={APP_ROUTES.NEXT_TRAINS}
+        href={APP_ROUTES.SEARCH}
         aria-current={resolvedTab === 'availability' ? 'page' : undefined}
         className={`flex flex-col items-center justify-center gap-gutter-xs ${
           resolvedTab === 'availability'
@@ -116,9 +117,9 @@ export function BottomTabBar({ activeTab }: BottomTabBarProps) {
           style={resolvedTab === 'availability' ? { fontVariationSettings: "'FILL' 1" } : undefined}
           aria-hidden="true"
         >
-          event_available
+          search
         </span>
-        <span className="font-label text-label-sm">Availability</span>
+        <span className="font-label text-label-sm">Search</span>
       </Link>
 
       <Link

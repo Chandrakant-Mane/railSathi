@@ -98,6 +98,33 @@ class RouteGeometryResponse(BaseModel):
     currentPosition: tuple[float, float]
 
 
+class ScheduleStopResponse(BaseModel):
+    code: str
+    name: str
+    distanceKm: float = 0.0
+    platform: str = ""
+    scheduledArrival: str = ""
+    actualArrival: str = ""
+    scheduledDeparture: str = ""
+    actualDeparture: str = ""
+    day: int = 1
+    isCurrent: bool = False
+    isPassed: bool = False
+
+
+class TrainScheduleResponse(BaseModel):
+    trainNo: str
+    trainName: str
+    status: str
+    delayMinutes: int
+    currentStationCode: str = ""
+    currentStationName: str = ""
+    nextStationCode: str = ""
+    nextStationName: str = ""
+    avgSpeedKmh: float = 0.0
+    stops: list[ScheduleStopResponse]
+
+
 class AlternateTrain(BaseModel):
     """Matches frontend AlternateTrainSchema in railSchemas.ts."""
 

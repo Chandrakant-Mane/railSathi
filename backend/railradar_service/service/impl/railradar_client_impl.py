@@ -54,3 +54,9 @@ class RailRadarClientImpl(IRailRadarClient):
         return await self.http_engine.get_json(
             url, headers=self._headers(), params={"q": query.strip()}
         )
+
+    async def get_train_schedule(self, train_no: str) -> dict[str, Any]:
+        url = f"{self.config.railradar_base_url}/v1/trains/{train_no}"
+        return await self.http_engine.get_json(
+            url, headers=self._headers(), params={"haltsOnly": "true"}
+        )

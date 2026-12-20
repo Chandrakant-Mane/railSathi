@@ -9,9 +9,8 @@ import { AppHeader } from '@/components/nav/AppHeader';
 import { BottomTabBar } from '@/components/nav/BottomTabBar';
 import {
   WhereIsMyTrainTimeline,
-  type LiveTrainSummary,
+  type TrainScheduleData,
 } from '@/components/track/WhereIsMyTrainTimeline';
-import type { RouteGeometry } from '@/schemas/railSchemas';
 import { useRailStore } from '@/services/hooks/useRailStore';
 
 const DEMO_DELAY_STEPS = [20, 45, 0] as const;
@@ -29,8 +28,7 @@ export default function IndividualLiveJourneyPage({
   const [simBusy, setSimBusy] = useState(false);
   const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string>('Locating…');
-  const [selectedLegGeometry, setSelectedLegGeometry] = useState<RouteGeometry | null>(null);
-  const [liveTrainInfo, setLiveTrainInfo] = useState<LiveTrainSummary | null>(null);
+  const [scheduleData, setScheduleData] = useState<TrainScheduleData | null>(null);
   const [refreshingLive, setRefreshingLive] = useState(false);
 
   const trip = trips.find((t) => t.tripId === tripId) ?? trips[0] ?? null;
@@ -46,25 +44,14 @@ export default function IndividualLiveJourneyPage({
       const query = selectedLeg.toStation
         ? `?to=${encodeURIComponent(selectedLeg.toStation)}`
         : '';
-      const [geomRes, liveRes] = await Promise.all([
-        fetch(
-          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/geometry${query}`,
-          { cache: 'no-store' },
-        ),
-        fetch(
-          `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/live`,
-          { cache: 'no-store' },
-        ),
-      ]);
-      if (geomRes.ok) {
-        const gJson = await geomRes.json();
-        const gData = gJson?.data ?? gJson;
-        if (gData?.trainNo) setSelectedLegGeometry(gData as RouteGeometry);
-      }
-      if (liveRes.ok) {
-        const lJson = await liveRes.json();
-        const lData = lJson?.data ?? lJson;
-        if (lData?.trainNo) setLiveTrainInfo(lData as LiveTrainSummary);
+      const res = await fetch(
+        `${envConfig.apiBaseUrl}/api/v1/rail/trains/${encodeURIComponent(selectedLeg.trainNo)}/schedule${query}`,
+        { cache: 'no-store' },
+      );
+      if (res.ok) {
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (data?.trainNo) setScheduleData(data as TrainScheduleData);
       }
     } catch {
       // Keep last valid data
@@ -75,8 +62,7 @@ export default function IndividualLiveJourneyPage({
 
   useEffect(() => {
     if (!selectedLeg || !envConfig.apiBaseUrl) {
-      setSelectedLegGeometry(null);
-      setLiveTrainInfo(null);
+      setScheduleData(null);
       return;
     }
     void loadSelectedLegData();
@@ -168,18 +154,7 @@ export default function IndividualLiveJourneyPage({
             </div>
 
             <WhereIsMyTrainTimeline
-              geometry={
-                selectedLegGeometry &&
-                selectedLeg &&
-                selectedLegGeometry.trainNo === selectedLeg.trainNo
-                  ? selectedLegGeometry
-                  : activeGeometry &&
-                      selectedLeg &&
-                      activeGeometry.trainNo === selectedLeg.trainNo
-                    ? activeGeometry
-                    : null
-              }
-              live={liveTrainInfo}
+              schedule={scheduleData}
               onRefresh={() => void loadSelectedLegData()}
               refreshing={refreshingLive}
             />
